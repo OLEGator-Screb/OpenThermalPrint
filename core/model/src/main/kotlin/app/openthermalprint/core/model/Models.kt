@@ -526,15 +526,26 @@ data class PluginState(
     val enabled: Boolean,
 )
 
+/** One embedded image or font file inside a portable template pack. */
+@Serializable
+data class TemplateAsset(
+    val id: String,
+    val fileName: String = "",
+    val mimeType: String = "",
+    /** Base64-encoded bytes of the original file. */
+    val base64: String,
+)
+
 /** Portable JSON file format for sharing a label template (`*.otptemplate.json`). */
 @Serializable
 data class TemplatePack(
     val schema: Int = TemplatePack.SCHEMA,
     val name: String,
     val design: LabelDesign,
+    val assets: List<TemplateAsset> = emptyList(),
 ) {
     companion object {
-        const val SCHEMA = 1
+        const val SCHEMA = 2
     }
 }
 

@@ -89,7 +89,7 @@ automatically.
 - Roll and fixed label-size modes
 - Custom maximum width and height limits per printer
 - Saved labels, templates, and folders for grouping
-- Template import and export as `*.otptemplate.json`
+- Template import and export as `*.otptemplate.json`, including embedded photos (PNG/JPEG/WebP, rasterized SVG) and custom fonts
 - Built-in templates: price tag, product label, address, discount, cup label, QR note
 
 ## Permissions

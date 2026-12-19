@@ -50,7 +50,7 @@ File format:
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "name": "Price tag",
   "design": {
     "elements": [
@@ -67,16 +67,19 @@ File format:
         "font": "CONDENSED"
       }
     ]
-  }
+  },
+  "assets": []
 }
 ```
 
 Import and export rules:
 
 - The file is plain JSON; no code from it is executed.
-- Image blocks are not transferred: photos exist only on the device. They are skipped
-  during export and import.
-- Absolute font paths are cleared; text falls back to a built-in font.
+- Photos, PNG/JPEG/WebP images, rasterized SVGs, and custom font files used by the label
+  are embedded as base64 entries in `assets`. On import they are extracted back into app
+  storage and re-linked to the blocks automatically.
+- Images are referenced as `asset:<id>` and custom fonts as `font:<id>` inside the JSON;
+  the original absolute paths are never stored.
 - Unknown fields are ignored, and a template without supported blocks is rejected.
 - Files are stored in `SharedPreferences` (`openthermalprint_templates`), not in the
   installed package directory.

@@ -48,6 +48,13 @@ class FontRepository(context: Context) {
         }
     }
 
+    /** Installs a font embedded in an imported template pack. */
+    fun importEmbeddedFont(bytes: ByteArray, fileName: String): Result<InstalledFont> = runCatching {
+        if (bytes.isEmpty()) throw IOException("Empty font file")
+        val displayName = cleanName(fileName).ifBlank { "Font" }
+        installStream(bytes.inputStream(), displayName, FontSource.FILE)
+    }
+
     /**
      * Downloads a font family from Google Fonts. The public CSS endpoint is asked with a legacy
      * user agent so it returns a plain TTF link instead of a web-font subset.

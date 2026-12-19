@@ -67,8 +67,10 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideTemplateRepository(@ApplicationContext context: Context): TemplateRepository =
-        TemplateRepository(context)
+    fun provideTemplateRepository(
+        @ApplicationContext context: Context,
+        fontRepository: FontRepository,
+    ): TemplateRepository = TemplateRepository(context, fontRepository)
 
     @Provides
     @Singleton
