@@ -23,6 +23,14 @@ clients, and generic label/ESC-POS tools like **iLabel**, **Labelife**, or **Raw
 I built it because I got tired of ugly, cluttered interfaces and constant subscription
 offers in Phomemo app.
 
+## Screenshots
+
+| **Print** | **Printers** |
+|---|---|
+| <img src="docs/screenshots/print.png" width="260" alt="Print screen with a finished label"> | <img src="docs/screenshots/printers.png" width="260" alt="Saved printers screen"> |
+| **Label editor** | **Plugins** |
+| <img src="docs/screenshots/editor.png" width="260" alt="Label editor before adding elements"> | <img src="docs/screenshots/plugins.png" width="260" alt="Plugins and protocol packs screen"> |
+
 ## Supported printers
 
 ### Tested on real hardware
