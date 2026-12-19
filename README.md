@@ -21,18 +21,7 @@ official **Niimbot** and **Phomemo** apps, community **Cat Printer / Meow Printe
 clients, and generic label/ESC-POS tools like **iLabel**, **Labelife**, or **RawBT**.
 
 I built it because I got tired of ugly, cluttered interfaces and constant subscription
-offers.
-
-## Screenshots
-
-Pictures go in [`docs/screenshots/`](docs/screenshots/). Use these filenames so the
-Markdown below picks them up automatically:
-
-| Screen | Screen |
-|---|---|
-| **Print**<br>![Print screen](docs/screenshots/print.png) | **Printers**<br>![Printers screen](docs/screenshots/printers.png) |
-| **Label editor**<br>![Label editor](docs/screenshots/editor.png) | **Templates**<br>![Templates](docs/screenshots/templates.png) |
-| **Plugins**<br>![Plugins screen](docs/screenshots/plugins.png) | **Settings**<br>![Settings screen](docs/screenshots/settings.png) |
+offers in Phomemo app.
 
 ## Supported printers
 
@@ -83,23 +72,11 @@ automatically.
 - Built-in fonts, TTF / OTF / TTC import, and Google Fonts download
 - Crop photos directly in the editor
 - Auto-size, snap to edges and center, and nudge by fixed increments
-- **Roll** and fixed label-size modes
+- Roll and fixed label-size modes
 - Custom maximum width and height limits per printer
 - Saved labels, templates, and folders for grouping
 - Template import and export as `*.otptemplate.json`
 - Built-in templates: price tag, product label, address, discount, cup label, QR note
-
-## Appearance and languages
-
-- Tabs: **Printers**, **Print**, **Plugins**, **History**
-- System, light, and dark themes; accent colors and Material You on Android 12+
-- Vibration: off, subtle, full
-- Animation speed: off, slow, normal, fast
-- First-run setup wizard
-- Share text or images to the app from other apps
-- English base language
-- Built-in Russian, Spanish, and German packs
-- Install custom JSON translation packs or export a template
 
 ## Permissions
 
