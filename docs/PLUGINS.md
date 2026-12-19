@@ -1,53 +1,52 @@
-# Плагины OpenThermalPrint
+# OpenThermalPrint plugins
 
-Документ описывает, как устроены плагины, что уже работает и что запланировано.
-Общая архитектура приложения — в [`ARCHITECTURE.md`](ARCHITECTURE.md), раздел 6.
+This document describes how plugins work, what is implemented now, and what is planned.
+For the general app architecture, see [`ARCHITECTURE.md`](ARCHITECTURE.md), section 6.
 
 ---
 
-## 1. Что работает сейчас
+## 1. What works now
 
-Плагины включаются и выключаются на вкладке **Plugins**. Состояние хранится в
-`SharedPreferences` (`openthermalprint_plugins`) через `PluginRepository`.
-Новые плагины по умолчанию выключены, кроме встроенных плагинов шаблонов и
-протокола Niimbot.
+Plugins are enabled and disabled on the **Plugins** tab. State is stored in
+`SharedPreferences` (`openthermalprint_plugins`) by `PluginRepository`. New plugins are
+disabled by default; the built-in template pack is enabled by default.
 
-| Плагин | Id | По умолчанию | Что делает |
+| Plugin | ID | Default | What it does |
 |---|---|---|---|
-| **Пакет шаблонов** | `template_pack` | включён | Добавляет шаблоны наклеек на вкладку «Печать»: 6 встроенных макетов, сохранение текущей наклейки как шаблона, импорт и экспорт шаблонов. Добавляет настройку «Показывать встроенные шаблоны». |
+| **Template pack** | `template_pack` | enabled | Adds label templates to the **Print** tab: six built-in layouts, saving the current label as a template, and template import/export. Also adds the **Show built-in templates** setting. |
 
-Все протоколы принтеров (ESC/POS, Phomemo, Niimbot, Cat/Meow, TSPL, CPCL) встроены в
-ядро приложения. Плагины добавляют к ним новые профили: через обычный ZIP-пакет или APK-плагин.
+All printer protocols (ESC/POS, Phomemo, Niimbot, Cat/Meow, TSPL, CPCL) are built into
+the app core. Plugins add new profiles through a plain ZIP pack or an APK plugin.
 
-Выключение пакета шаблонов убирает кнопку **Templates** из редактора печати. Сами
-пользовательские шаблоны при этом не удаляются — они снова появятся после включения.
+Disabling the template pack removes the **Templates** button from the print editor. User
+templates are not deleted and appear again when the pack is re-enabled.
 
-### 1.0. Настройки плагинов
+### 1.0 Plugin settings
 
-Плагины добавляют свои настройки в лист **Plugin settings** на вкладке «Печать».
-Описания настроек лежат в `core/data/.../PluginSettings.kt` (`PluginSettingsCatalog`),
-значения хранятся в `PluginRepository.settings` (`SharedPreferences`,
-`settings_json`). Поддерживаются типы `BOOLEAN`, `CHOICE`, `TEXT` и `NUMBER`.
-Новый встроенный плагин добавляет запись в каталог и читает значение через
-`pluginSetting(...)` / `pluginSettings` в `PrintViewModel`.
-Сейчас доступна настройка **Показывать встроенные шаблоны** (`templates_show_builtin`).
+Plugins add their settings to the **Plugin settings** sheet on the **Print** tab. Setting
+descriptions live in `core/data/.../PluginSettings.kt` (`PluginSettingsCatalog`), and
+values are stored in `PluginRepository.settings` (`SharedPreferences`, `settings_json`).
+Supported types are `BOOLEAN`, `CHOICE`, `TEXT`, and `NUMBER`. A new built-in plugin adds
+an entry to the catalog and reads its value through `pluginSetting(...)` /
+`pluginSettings` in `PrintViewModel`.
 
-### 1.1. Пакет шаблонов
+The current setting is **Show built-in templates** (`templates_show_builtin`).
 
-Встроенные шаблоны: ценник, этикетка товара, адрес, скидка, этикетка для стакана,
-заметка с QR. Каждый шаблон — это набор редактируемых блоков (текст, QR), поэтому
-после применения можно менять текст, шрифт, размер и положение.
+### 1.1 Template pack
 
-Свои шаблоны:
+Built-in templates: price tag, product label, address, discount, cup label, and QR note.
+Each template is a set of editable blocks (text, QR), so text, font, size, and position
+can be changed after applying it.
 
-1. Соберите наклейку в редакторе.
-2. Нажмите **Templates → Save current as template** и введите название.
-3. Чтобы поделиться шаблоном, нажмите **Export** — приложение сохранит файл
-   `*.otptemplate.json`.
-4. Чтобы установить чужой шаблон, нажмите **Import template** и выберите файл.
-5. В разделе **My templates** шаблон можно применить, экспортировать или удалить.
+Creating your own templates:
 
-Формат файла:
+1. Build a label in the editor.
+2. Tap **Templates → Save current as template** and enter a name.
+3. To share a template, tap **Export**; the app saves a `*.otptemplate.json` file.
+4. To install someone else's template, tap **Import template** and pick the file.
+5. In **My templates**, a template can be applied, exported, or deleted.
+
+File format:
 
 ```json
 {
@@ -72,93 +71,95 @@
 }
 ```
 
-Правила импорта и экспорта:
+Import and export rules:
 
-- Файл — обычный JSON, код из него не выполняется.
-- Блоки-картинки не переносятся: фото хранятся только на устройстве. При экспорте и
-  импорте они пропускаются.
-- Абсолютные пути к файлам шрифтов очищаются; текст вернётся к встроенному шрифту.
-- Неизвестные поля игнорируются, шаблон без поддерживаемых блоков отклоняется.
-- Файлы хранятся в `SharedPreferences` (`openthermalprint_templates`), а не в папке
-  установленного пакета.
+- The file is plain JSON; no code from it is executed.
+- Image blocks are not transferred: photos exist only on the device. They are skipped
+  during export and import.
+- Absolute font paths are cleared; text falls back to a built-in font.
+- Unknown fields are ignored, and a template without supported blocks is rejected.
+- Files are stored in `SharedPreferences` (`openthermalprint_templates`), not in the
+  installed package directory.
 
-### 1.2. Протоколы в основе
+### 1.2 Built-in protocols
 
-Все протоколы зашиты в `core:printing`: ESC/POS, Phomemo, Niimbot (B1/B21, B21S,
-D11/D11S, D110), Cat/Meow (GB01…MX10), TSPL и CPCL. Плагин шаблонов сайтов и отдельный плагин
-протокола Niimbot удалены — Niimbot теперь всегда доступен в списке драйверов.
+All protocols are built into `core:printing`: ESC/POS, Phomemo, Niimbot (B1/B21, B21S,
+D11/D11S, D110), Cat/Meow (GB01…MX10), TSPL, and CPCL. The website-template plugin and
+the separate Niimbot protocol plugin were removed; Niimbot is always available in the
+driver list.
 
-Драйверы Niimbot портированы из открытого проекта `hass-niimbot` / `niimprint`
-(на основе `niimbluelib` / NiimBlue):
+Niimbot drivers were ported from the open-source `hass-niimbot` / `niimprint` projects
+(based on `niimbluelib` / NiimBlue):
 
-- **Niimbot B1 / B21 / B2** (`niimbot_b1`, протокол V4, 384 точки);
-- **Niimbot B21S** (`niimbot_b21s`, протокол B1/V4, 384 точки);
-- **Niimbot D11 / D11S** (`niimbot_d11`, старый протокол D11, 96 точек);
-- **Niimbot D110** (`niimbot_d110`, протокол D110, 96 точек).
+- **Niimbot B1 / B21 / B2** (`niimbot_b1`, protocol V4, 384 dots);
+- **Niimbot B21S** (`niimbot_b21s`, protocol B1/V4, 384 dots);
+- **Niimbot D11 / D11S** (`niimbot_d11`, legacy D11 protocol, 96 dots);
+- **Niimbot D110** (`niimbot_d110`, D110 protocol, 96 dots).
 
-Кадры: `55 55 cmd len data… bcc AA AA`. BLE-сервис
-`e7810a71-73ae-499d-8c15-faa9aef0c3f2`, характеристика
-`bef8d6c9-9c21-4c9e-b632-bd58c1009f9f` (запись и уведомления). Драйвер сам
-подключается к принтеру, включает уведомления, отправляет команды и ждёт ответы:
-плотность, тип этикетки, старт печати, размер страницы, строки растра
-(`0x84` пустые строки, `0x85` bitmap, `0x83` indexed при ≤6 чёрных точках),
-конец страницы, ожидание статуса (`0xA3`) / уведомлений о странице (`0xE0`) и
-конец задания (`0xF3`).
+Frames: `55 55 cmd len data… bcc AA AA`. BLE service
+`e7810a71-73ae-499d-8c15-faa9aef0c3f2`, characteristic
+`bef8d6c9-9c21-4c9e-b632-bd58c1009f9f` (write and notifications). The driver connects to
+the printer, enables notifications, sends commands, and waits for responses: density,
+label type, start print, page size, raster rows (`0x84` empty rows, `0x85` bitmap,
+`0x83` indexed when there are ≤6 black dots), end page, status wait (`0xA3`) / page
+notifications (`0xE0`), and end job (`0xF3`).
 
-Модели V5 (D11_H, D110_M, B2 Pro) требуют heartbeat и в этой версии не
-поддержаны. Проверка выполнена только сборкой и UI: на реальных принтерах
-протокол не тестировался.
+V5 models (D11_H, D110_M, B2 Pro) require heartbeat support and are not supported in this
+version. **Niimbot B21S** has been tested on real hardware; other Niimbot models still
+need testing on actual devices. **Phomemo M220** has also been tested; other Phomemo
+models still need hardware verification.
 
-### 1.4. Принтеры Cat / Meow
+### 1.3 Cat / Meow printers
 
-Поддержка принтеров Cat / Meow (GB01, GB02, GB03, GT01, MX05, MX06, MX10)
-встроена в драйвер `cat_meow` (384 точки) и портирована из
-`at-point-of-sale/MeowPrinterEncoder` (на основе NaitLee Cat-Printer и
-`rbaron/catprinter`). Кадр: `51 78 cmd 00 lenL lenH payload… crc8 FF`, CRC8 по
-полиному `0x07`. Строки передаются с RLE-сжатием (`0xBF`) или сырым растр-ом
-(`0xA2`, биты байта реверснуты), с командами `A3/A4/BD/AF/BE/A9/A6/A1`.
-BLE-сервис `0000ae30-…`, запись `0000ae01-…`. Поддержка MXW01 не входит:
-у него другой протокол. Проверка также только сборкой и UI.
+Support for Cat / Meow printers (GB01, GB02, GB03, GT01, MX05, MX06, MX10) is built into
+the `cat_meow` driver (384 dots) and was ported from
+`at-point-of-sale/MeowPrinterEncoder` (based on NaitLee Cat-Printer and
+`rbaron/catprinter`). Frame: `51 78 cmd 00 lenL lenH payload… crc8 FF`, CRC8 polynomial
+`0x07`. Rows are sent with RLE compression (`0xBF`) or raw raster (`0xA2`, byte bits
+reversed), with commands `A3/A4/BD/AF/BE/A9/A6/A1`. BLE service `0000ae30-…`, write
+characteristic `0000ae01-…`. MXW01 is not supported because it uses a different protocol.
+These printers have only been verified by building and UI testing; real-hardware testing
+is still needed.
 
 ---
 
-## 2. Как устроены плагины в коде
+## 2. How plugins are implemented in code
 
-- `PluginRepository` (`core:data`) хранит, какие плагины включены, и значения
-  настроек плагинов. Идентификаторы — в `PluginIds`, каталог настроек — в
+- `PluginRepository` (`core:data`) stores which plugins are enabled and their setting
+  values. IDs live in `PluginIds`, and the settings catalog lives in
   `PluginSettings.kt` (`PluginSettingsCatalog`).
-- `PluginSettingsSheet` (`feature:print`) показывает настройки включённых плагинов
-  в листе **Plugin settings**.
-- `PluginsViewModel` (`feature:plugins`) и `PluginsScreen` показывают карточки
-  плагинов с переключателями.
-- `PrintViewModel` и `PrintScreen` (`feature:print`) читают `enabledPlugins` и
-  включают функции только при включённом плагине.
-- `TemplateRepository` (`core:data`) хранит пользовательские шаблоны и отвечает за
-  импорт/экспорт `*.otptemplate.json`.
+- `PluginSettingsSheet` (`feature:print`) shows enabled plugin settings in the
+  **Plugin settings** sheet.
+- `PluginsViewModel` (`feature:plugins`) and `PluginsScreen` show plugin cards with
+  toggles.
+- `PrintViewModel` and `PrintScreen` (`feature:print`) read `enabledPlugins` and enable
+  features only when the plugin is enabled.
+- `TemplateRepository` (`core:data`) stores user templates and handles
+  `*.otptemplate.json` import/export.
 
-Чтобы добавить новый встроенный плагин:
+To add a new built-in plugin:
 
-1. Добавьте id в `PluginIds` и значение по умолчанию в `PluginRepository.DEFAULTS`.
-2. Добавьте карточку в `PluginsScreen` (иконка, тексты, переключатель).
-3. Подключите `enabledPlugins` в экран, который использует функцию плагина.
+1. Add an ID to `PluginIds` and a default value to `PluginRepository.DEFAULTS`.
+2. Add a card to `PluginsScreen` (icon, text, toggle).
+3. Read `enabledPlugins` in the screen that uses the feature.
 
 ---
 
-## 3. Пакеты протоколов принтеров (ZIP)
+## 3. ZIP protocol packs
 
-Реализовано в `InkPluginRepository` (`core:data`) и `InkTemplateEngine` (`core:printing`).
-Пакет — это обычный `.zip`-архив с JSON-файлами, отдельное расширение не используется.
-Старые файлы `.inkplugin` тоже подходят: это тот же ZIP, приложение проверяет содержимое,
-а не имя файла.
+Implemented in `InkPluginRepository` (`core:data`) and `InkTemplateEngine`
+(`core:printing`). A pack is an ordinary `.zip` archive with JSON files; there is no
+custom extension. Legacy `.inkplugin` files also work because they are the same ZIP
+format: the app validates the contents, not the filename.
 
-Структура архива:
+Archive structure:
 
 ```
 manifest.json          # schema, id, name, version, author, description
-templates/<id>.json    # один или несколько профилей принтера
+templates/<id>.json    # one or more printer profiles
 ```
 
-Пример `manifest.json`:
+Example `manifest.json`:
 
 ```json
 {
@@ -171,7 +172,7 @@ templates/<id>.json    # один или несколько профилей п�
 }
 ```
 
-Пример профиля `templates/escpos58.json`:
+Example profile `templates/escpos58.json`:
 
 ```json
 {
@@ -188,38 +189,42 @@ templates/<id>.json    # один или несколько профилей п�
 }
 ```
 
-Поля профиля:
+Profile fields:
 
-- `schema` — `1`; `id` и `name` обязательны;
-- `paperWidthDots` — ширина головки, `64..576` точек;
-- `rasterStyle` — `escpos_gsv0`, `phomemo_raster`, `row_stream` или `graphics_column`;
-- `init`, `raster`, `feed`, `cut` — команды: `hex 1B 40`, `ascii text`, `feed 3`,
-  `repeat N <команда>`, `op feed lines=3` (также `op init`);
-- `drainMs` — пауза после отправки страницы (`0..60000` мс);
-  `chunkSize` (`16..16384`) и `chunkDelayMs` (`0..5000`) принимаются и проверяются.
+- `schema` — `1`; `id` and `name` are required;
+- `paperWidthDots` — print-head width, `64..576` dots;
+- `rasterStyle` — `escpos_gsv0`, `phomemo_raster`, `row_stream`, or `graphics_column`;
+- `init`, `raster`, `feed`, `cut` — commands: `hex 1B 40`, `ascii text`, `feed 3`,
+  `repeat N <command>`, `op feed lines=3` (also `op init`);
+- `drainMs` — pause after a page is sent (`0..60000` ms);
+  `chunkSize` (`16..16384`) and `chunkDelayMs` (`0..5000`) are accepted and validated.
 
-Обработка:
+Processing:
 
-- импорт через SAF (`OpenDocument`) на вкладке **Plugins → Import .zip**;
-- лимиты: архив 2 МБ, распакованный 8 МБ, 64 файла, 32 профиля, 200 команд на профиль;
-- `id` профилей внутри пакета должны быть уникальны;
-- хранение в `SharedPreferences` (`openthermalprint_inkplugins`), включение, выключение и удаление;
-- включённые профили появляются в списке драйверов как **Protocol pack** и получают
-  драйвер `template.<packId>:<profileId>:<widthDots>`;
-- пакет содержит только данные: код не выполняется, доступа к сети и Bluetooth нет.
+- import through SAF (`OpenDocument`) on **Plugins → Import .zip**;
+- limits: 2 MB archive, 8 MB uncompressed, 64 files, 32 profiles, 200 commands per
+  profile;
+- profile IDs must be unique within a pack;
+- storage in `SharedPreferences` (`openthermalprint_inkplugins`), with enable, disable,
+  and delete actions;
+- enabled profiles appear in the driver list as **Protocol pack** with driver ID
+  `template.<packId>:<profileId>:<widthDots>`;
+- packs contain data only: no code is executed and there is no network or Bluetooth
+  access.
 
-Готовый пример: [`samples/templates/sample-escpos.zip`](../samples/templates/sample-escpos.zip).
-Чтобы сделать свой пакет, достаточно собрать обычный ZIP с `manifest.json` и `templates/*.json`.
+Ready-to-use example: [`samples/templates/sample-escpos.zip`](../samples/templates/sample-escpos.zip).
+To build your own pack, create a normal ZIP with `manifest.json` and `templates/*.json`.
 
 ---
 
-## 4. APK-плагины (код в отдельном процессе)
+## 4. APK plugins (code in a separate process)
 
-Реализовано: `sdk/plugin-api` (AIDL), `ApkPluginHost` в `core:printing`, образец в
-`samples/sample-plugin`. Плагин — отдельное приложение, публикующее `Service` с action
-`app.openthermalprint.action.PRINTER_PLUGIN`. Пример сборки: `:samples:sample-plugin:assembleDebug`.
+Implemented: `sdk/plugin-api` (AIDL), `ApkPluginHost` in `core:printing`, and an example
+in `samples/sample-plugin`. A plugin is a separate app that publishes a `Service` with
+the action `app.openthermalprint.action.PRINTER_PLUGIN`. Build the example with:
+`:samples:sample-plugin:assembleDebug`.
 
-Контракт (SDK `sdk/plugin-api`, semver):
+Contract (SDK `sdk/plugin-api`, semver):
 
 ```kotlin
 package app.openthermalprint.plugin
@@ -238,23 +243,23 @@ interface PrinterDriver {
 }
 ```
 
-- Данные (растр, поток команд) передаются через `ParcelFileDescriptor` и временные файлы,
-  а не через Binder-транзакцию (нет лимита ~1 МБ).
-- Хост ищет плагины через `PackageManager.queryIntentServices`, проверяет `sdkVersion`,
-  привязывается с таймаутом 5 с и ограничивает кодирование 15 с.
-- Плагин только кодирует байты. Bluetooth и сеть остаются у основного приложения.
-- Пользователь видит автора, версию, пакет и разрешения APK-плагина; новый плагин
-  выключен, пока пользователь его не включит.
-- При отключении или удалении плагина принтеры с его профилем помечаются
-  «драйвер недоступен», история печати сохраняется.
+- Data (raster, command stream) is passed through `ParcelFileDescriptor` and temporary
+  files, not through a Binder transaction, avoiding the ~1 MB Binder limit.
+- The host discovers plugins through `PackageManager.queryIntentServices`, checks
+  `sdkVersion`, binds with a 5-second timeout, and limits encoding to 15 seconds.
+- A plugin only encodes bytes. Bluetooth and network access remain in the host app.
+- The user sees the APK plugin's author, version, package, and permissions; a new plugin
+  stays disabled until the user enables it.
+- When a plugin is disabled or removed, printers using its profile are marked
+  “driver unavailable”; print history is preserved.
 
 ---
 
-## 5. Безопасность
+## 5. Security
 
-- ZIP-пакеты протоколов и шаблоны — только данные, без исполняемого кода.
-- Импортированные файлы проверяются до сохранения; неподдерживаемое содержимое
-  отклоняется с сообщением.
-- Сеть используется для загрузки шрифтов Google Fonts и для сайтов шаблонов,
-  которые открываются во встроенном просмотрщике внутри приложения.
-- Плагины можно выключить в любой момент, это не удаляет сохранённые наклейки.
+- ZIP protocol packs and templates are data only, with no executable code.
+- Imported files are validated before saving; unsupported content is rejected with a
+  message.
+- Network access is used for downloading Google Fonts and for template websites opened in
+  the in-app viewer.
+- Plugins can be disabled at any time; saved labels are not deleted.

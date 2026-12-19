@@ -1,592 +1,527 @@
-# OpenThermalPrint — архитектура приложения
+# OpenThermalPrint architecture
 
-> Android-приложение для управления термопринтерами: Material 3, тактильная отдача (вибро),
-> модульная архитектура и гибридные плагины (APK + декларативные шаблоны).
+> Android app for thermal printers: Material 3, haptic feedback, a multi-module codebase,
+> and hybrid plugins (APK + declarative ZIP protocol packs).
 
 ---
 
-## 1. Название и идентификаторы
+## 1. Name and identifiers
 
-**Название: OpenThermalPrint** — «печать без чернил»: буквально описывает термопечать и звучит как
-обещание простоты; под него подходит слоган «Any thermal printer. No ink.» Сообщество добавляет
-драйверы, шаблоны и плагины — приложение остаётся тонким «хостом».
+**OpenThermalPrint** means “printing without ink”: it describes thermal printing directly
+and fits the tagline “Any thermal printer. No ink.” The community can add drivers,
+templates, and plugins while the app remains a thin host.
 
-| Поле | Значение |
+| Field | Value |
 |---|---|
-| Название | OpenThermalPrint |
-| Каталог проекта | `OpenThermalPrint/` |
-| `applicationId` / namespace `:app` | `app.openthermalprint` |
-| Пакеты модулей | `app.openthermalprint.<module>` |
-| Пакет SDK плагинов | `app.openthermalprint.plugin` |
-| Action сервиса плагина | `app.openthermalprint.action.PRINTER_PLUGIN` |
-| Maven-координаты SDK | `app.openthermalprint:plugin-api:<version>` |
-| Формат пакета шаблонов | обычный `.zip`-архив (JSON внутри) |
-| Язык интерфейса | английский (строки в ресурсах, позже — ru) |
-| `applicationId` | фиксируется до первой публикации в RuStore / Google Play |
+| Name | OpenThermalPrint |
+| Project directory | `OpenThermalPrint/` |
+| `applicationId` / `:app` namespace | `app.openthermalprint` |
+| Module packages | `app.openthermalprint.<module>` |
+| Plugin SDK package | `app.openthermalprint.plugin` |
+| Plugin service action | `app.openthermalprint.action.PRINTER_PLUGIN` |
+| Plugin SDK module | `:sdk:plugin-api` |
+| Template pack format | plain `.zip` archive with JSON |
+| UI language | English base; bundled Russian, Spanish, and German packs |
+| `applicationId` | fixed before the first store release |
 
-Целевые устройства пользователя (проверка на реальном железе):
-- **Phomemo M220** — портативный этикеточный принтер, ESC/POS-совместимые команды + растр;
-  подключается по Bluetooth (SPP/BLE). Основной полигон для встроенного `PhomemoEncoder`/`EscPosEncoder`.
-- **Niimbot** (ретро-корпус в стиле печатной машинки; точную модель нужно уточнить — B21 / B1 / B18 и т.п.) —
-  проприетарный BLE-протокол: собственные пакеты кадров, сжатие растра (RLE), heartbeat и статус-пакеты.
-  Закладываем его как отдельный драйвер: сначала — исследование дампов и **APK-плагин или встроенный
-  `NiimbotEncoder`** (транспорт BLE + `row_stream`/`rle` стиль растра), после стабилизации протокола —
-  шаблон для сообщества.
+Hardware used for testing:
 
----
+- **Phomemo M220** — portable label printer; Bluetooth SPP/BLE. This is the reference
+  device for the built-in Phomemo/ESC-POS path.
+- **Niimbot B21S** — proprietary BLE protocol with custom frames, raster compression,
+  heartbeat, and status packets. This is the reference device for the Niimbot driver.
 
-## 2. Цели и границы MVP
-
-**Входит в MVP**
-- Управление списком принтеров: добавление, выбор драйвера, транспорт, тестовая печать.
-- Печать текста, изображений, QR/штрихкодов; предпросмотр в 1-бит; дизеринг, яркость/контраст, плотность.
-- Встроенные протоколы: ESC/POS (растр GS v 0, текст, инициализация, feed) и Phomemo M220 (BLE/SPP);
-  Niimbot — отдельный драйвер (BLE, проприетарные пакеты; сначала исследование и плагин/кодировщик).
-- Транспорты: Bluetooth Classic SPP, BLE GATT, TCP raw (порт 9100).
-- Плагины-шаблоны (ZIP: импорт, валидация, enable/disable, TemplateEngine).
-- APK-плагины через публичный SDK (`sdk/plugin-api`) + образец плагина `samples/sample-plugin`.
-- Material 3 (Material You + фирменная схема), вибро-отклик, история печати, настройки.
-
-**Позже (заложено архитектурой, но не в MVP)**
-- Печать из других приложений (share-target / Intent API) — реализовано: текст и изображения через `ACTION_SEND`.
-- Онлайн-каталог плагинов пока не делаем. USB-транспорт в план не входит.
-- Локализация en/ru (строки сразу выносим в ресурсы).
-
-**Не-цели**: облачный аккаунт, серверная часть, печать через облако.
+Other supported models are implemented from public protocol information and community
+reverse-engineering. They still need testing on real hardware.
 
 ---
 
-## 3. Принципы
+## 2. Scope
 
-1. **Multi-module Gradle, фичи не зависят от фич.** Навигация и склейка — в `:app`.
-2. **Ядро не знает про UI и Android-фреймворк там, где это возможно** (`core:model`, `core:raster` — чистый Kotlin/JVM).
-3. **Всё расширяемое — через контракт**: транспорт, протокол, драйвер, шаблон, плагин — интерфейсы в ядре.
-4. **Безопасность по умолчанию**: шаблоны декларативны (без исполняемого кода), APK-плагины не получают
-   прямой доступ к Bluetooth/сети принтера — только отдают байты, а отправляет их хост.
-5. **Haptics — первоклассный гражданин**: единый сервис, а не разрозненные `performHapticFeedback`.
-6. **Оффлайн-first**, минимум разрешений: `INTERNET` нужен только для загрузки шрифтов Google Fonts, печать и редактор работают оффлайн.
+**Implemented**
+
+- Printer management: add, edit, delete, choose a driver, choose a transport, test print.
+- Printing text, images, QR codes, barcodes, and label designs; 1-bit preview, dithering,
+  brightness, contrast, density.
+- Built-in protocols: ESC/POS, Phomemo, Niimbot, Cat/Meow, TSPL, CPCL.
+- Transports: Bluetooth Classic SPP, BLE GATT, TCP raw (port 9100).
+- Declarative ZIP protocol packs with import, validation, enable/disable.
+- APK plugins through the public SDK (`sdk/plugin-api`) with an example in
+  `samples/sample-plugin`.
+- Material 3 UI, haptic feedback, print history, settings, onboarding, share target.
+- Replaceable JSON translation packs.
+
+**Not planned**
+
+- Cloud accounts or a server-side component.
+- Cloud printing.
+- USB transport.
+- An online plugin catalog.
 
 ---
 
-## 4. Модульная структура
+## 3. Principles
 
-```
+1. **Multi-module Gradle, features do not depend on each other.** Navigation and wiring
+   live in `:app`.
+2. **The core stays UI-agnostic where possible.** `core:model` and `core:common` are plain
+   Kotlin/JVM modules.
+3. **Everything extensible goes through a contract:** transports, protocols, drivers,
+   templates, and plugins use interfaces or declarative data.
+4. **Secure by default:** templates and ZIP packs are data-only; APK plugins never get
+   direct Bluetooth or network access and only return bytes to the host.
+5. **Haptics are a first-class service**, not scattered `performHapticFeedback` calls.
+6. **Offline-first, minimal permissions.** `INTERNET` is used only for Google Fonts;
+   editing and printing work offline.
+
+---
+
+## 4. Module structure
+
+```text
 OpenThermalPrint/
 ├── settings.gradle.kts
 ├── build.gradle.kts
 ├── gradle/libs.versions.toml
-├── build-logic/                 # convention-плагины (android-app, android-library, compose, feature)
-├── sdk/
-│   └── plugin-api/              # ПУБЛИЧНЫЙ SDK: AIDL/Parcelable-контракт, ноль UI-зависимостей
+├── app/                         # Application, MainActivity, NavHost, DI, PrintService
 ├── core/
-│   ├── model/                   # доменные модели (pure Kotlin)
-│   ├── common/                  # Result/AppError, Dispatchers, логгер, общие утилиты
-│   ├── designsystem/            # тема Material 3, токены, общие компоненты, иконки
-│   ├── haptics/                 # абстракция вибро + Android-реализация
-│   ├── raster/                  # 1-bit растеризация, дизеринг, масштабирование (перенос Raster.kt)
-│   ├── transport/               # SPI транспорта + BT SPP, BLE, TCP
-│   ├── protocol/                # SPI кодировщика + ESC/POS, Phomemo, TemplateEngine, реестр
-│   ├── plugins/                 # PluginHost (APK), TemplateRepository, импорт ZIP
-│   ├── data/                    # Room, DataStore, репозитории
-│   └── printing/                # движок печати: очередь, конвейер, состояние задания
+│   ├── model/                   # Domain models (pure Kotlin/JVM)
+│   ├── common/                  # Shared errors and utilities (pure Kotlin/JVM)
+│   ├── designsystem/            # Material 3 theme, tokens, shared components
+│   ├── haptics/                 # Haptics abstraction and Android implementation
+│   ├── i18n/                    # Strings, tr(), replaceable translation packs
+│   ├── data/                    # Repositories, settings, storage, translations
+│   └── printing/                # Rendering, raster pipeline, protocols, transports
 ├── feature/
-│   ├── printers/                # список/добавление/карточка принтера
-│   ├── print/                   # конструктор задания, предпросмотр, отправка
-│   ├── plugins/                 # установленные плагины и шаблоны, импорт, детали
-│   ├── history/                 # история печати
-│   └── settings/                # настройки (тема, вибро, язык, о приложении)
-├── app/                         # Application, MainActivity, NavHost, DI-связывание, PrintService
+│   ├── printers/                # Printer list, setup, status, test print
+│   ├── print/                   # Label editor, print screen, templates
+│   ├── plugins/                 # Protocol packs and APK plugins
+│   ├── history/                 # Print history
+│   └── settings/                # Settings, languages, onboarding
+├── sdk/
+│   └── plugin-api/              # Public AIDL/Parcelable SDK for APK plugins
 ├── samples/
-│   ├── sample-plugin/           # отдельное приложение-плагин (не входит в основной билд)
-│   └── templates/               # примеры JSON-шаблонов
+│   ├── sample-plugin/           # Example APK plugin (not part of the main APK)
+│   └── templates/               # Example ZIP protocol pack
+├── tools/                       # Translation generator
 └── docs/
 ```
 
-### Правила зависимостей
+### Dependency rules
 
+```text
+:app
+ ├── feature:printers, feature:print, feature:plugins,
+ │   feature:history, feature:settings
+ └── core:model, core:common, core:data, core:designsystem,
+     core:haptics, core:i18n, core:printing
+
+feature:*  -> core:model, core:common, core:designsystem,
+              core:haptics, core:i18n, and the core modules it needs
+
+core:printing -> core:model, core:data, sdk:plugin-api
+core:data     -> core:model
+core:model    -> kotlinx.serialization only
+core:common   -> no Android dependencies
 ```
-            ┌──────────────────────────── app ───────────────────────────┐
-            │      │            │            │            │               │
-        feature:printers  feature:print  feature:plugins  feature:history  feature:settings
-            │      │            │            │            │               │
-            └──────┴─────► core:designsystem, core:model, core:common, core:haptics
-                                     │
-   core:printing ──► core:protocol, core:transport, core:plugins, core:raster, core:data, core:model
-   core:plugins  ──► sdk:plugin-api, core:model, core:protocol
-   core:protocol ──► core:raster, core:model
-   core:transport ─► core:model
-   core:data     ──► core:model
-```
 
-- `feature:*` **не зависят** от других `feature:*` и от `core:data`/`core:printing` напрямую —
-  только от своих `*Repository`/`*UseCase`-интерфейсов (DI подставляет реализации из `core:data` / `core:printing`).
-- `core:model`, `core:raster`, `sdk:plugin-api` — максимально «тонкие» по зависимостям (JVM/Android-library
-  без Compose), чтобы их можно было тестировать как обычные JUnit-модули и публиковать.
-- `samples/sample-plugin` подключается к основному билду только как отдельный included build или
-  отдельный проект — чтобы не тянуть его в APK.
-
-### Convention-плагины (`build-logic`)
-
-`openthermalprint.android.library`, `openthermalprint.android.library.compose`, `openthermalprint.android.feature`,
-`openthermalprint.jvm.library`, `openthermalprint.android.application` — единые `compileSdk`, `minSdk`, Kotlin/Compose-опции.
+- `feature:*` modules must not depend on each other. Shared navigation routes and the
+  `NavHost` live in `:app`.
+- `core:model` and `core:common` are JVM modules and can be tested with plain JUnit.
+- `core:printing` owns Android-specific rendering and transports, and depends on
+  `core:data` for repositories.
+- `samples/sample-plugin` is a separate application project and is not packaged into the
+  main APK.
 
 ---
 
-## 5. Ключевые абстракции ядра
+## 5. Key abstractions
 
-### 5.1 Доменные модели (`core:model`)
+### 5.1 Domain models (`core:model`)
 
-```kotlin
-@JvmInline value class PrinterId(val value: String)
+The main models are:
 
-enum class TransportKind { SPP, BLE, TCP }
+- `PrinterConfig` — saved printer: id, name, driver, transport, address, label size,
+  alignment, offsets, user limits, and last known battery level.
+- `LabelSize` — roll or fixed label dimensions with user limits.
+- `LabelDesign` and element models — text, QR, barcode, image, SVG, rotation, fonts, and
+  layout.
+- `PrintJob` / `PrintJobContent` — persisted queue and history entries.
+- `InkPluginManifest`, `InkProfile`, `InkPluginPack` — declarative protocol packs.
+- `ApkPluginDescriptor`, `ApkPluginDriver`, `ApkPluginInfo` — APK plugin metadata.
 
-sealed interface TransportConfig {
-    data class Spp(val mac: String) : TransportConfig
-    data class Ble(val mac: String, val serviceUuid: String? = null, val writeUuid: String? = null, val notifyUuid: String? = null) : TransportConfig
-    data class Tcp(val host: String, val port: Int = 9100) : TransportConfig
-}
+Models use `kotlinx.serialization` where they need to be persisted or exported.
 
-enum class DriverSource { BUILTIN, TEMPLATE, PLUGIN }
-
-data class DriverProfile(              // драйвер/профиль принтера
-    val id: String,
-    val name: String,
-    val vendor: String?,
-    val source: DriverSource,
-    val paperWidthDots: Int,          // 384 (58 мм) / 576 (80 мм)
-    val capabilities: Capabilities,
-)
-
-data class SavedPrinter(
-    val id: PrinterId,
-    val name: String,
-    val profileId: String,
-    val transport: TransportConfig,
-    val params: PrinterParams = PrinterParams(),
-)
-
-data class PrinterParams(
-    val density: Int = 8,
-    val speed: Int? = null,
-    val dither: DitherMode = DitherMode.FLOYD_STEINBERG,
-    val brightness: Int = 0,
-    val contrast: Float = 1f,
-    val feedLines: Int = 3,
-)
-
-sealed interface PrintContent {
-    data class Text(val text: String, val fontSizeSp: Int = 24, val bold: Boolean = false, val align: Align = Align.START) : PrintContent
-    data class Image(val uri: String, val crop: CropRect? = null) : PrintContent
-    data class Qr(val data: String, val moduleSizeDots: Int = 4) : PrintContent
-    data class Barcode(val data: String, val symbology: Symbology = Symbology.CODE128) : PrintContent
-    data class Composite(val blocks: List<PrintContent>) : PrintContent
-    data class Raw(val bytes: ByteArray) : PrintContent      // только для «продвинутых»/плагинов
-}
-
-data class PrintJobRequest(
-    val printerId: PrinterId,
-    val content: PrintContent,
-    val copies: Int = 1,
-)
-```
-
-### 5.2 Транспорт (`core:transport`)
+### 5.2 Transports (`core:printing`)
 
 ```kotlin
-interface Transport {
-    suspend fun connect(config: TransportConfig, timeoutMs: Long = 8_000)
-    suspend fun write(bytes: ByteArray)
-    suspend fun writeChunked(bytes: ByteArray, chunkSize: Int, delayMs: Long)
-    suspend fun read(timeoutMs: Long): ByteArray?     // статус-ответ, если поддерживается
+interface PrinterTransport {
+    suspend fun connect()
+    suspend fun write(bytes: ByteArray, onProgress: (Int) -> Unit = {})
+    suspend fun writePackets(packets: List<ByteArray>, onProgress: (Int) -> Unit = {})
+    suspend fun read(timeoutMs: Long): ByteArray
     suspend fun close()
 }
-
-interface TransportFactory {
-    val kind: TransportKind
-    fun supports(config: TransportConfig): Boolean
-    fun create(): Transport
-}
 ```
 
-- `SppTransport` — RFCOMM (`UUID 00001101-0000-1000-8000-00805F9B34FB`).
-- `BleTransport` — GATT: discovery сервисов/характеристик, requestMtu (по умолчанию пишем чанками по 20 байт),
-  запись с response/without response, подписка на notify, ожидание завершения записи.
-- `TcpTransport` — `Socket(host, 9100)`, таймауты, keepalive не нужен.
-- Разрешения (запрашиваются в `:app` через `PermissionCoordinator`): Android 12+ — `BLUETOOTH_SCAN`
-  (`neverForLocation`), `BLUETOOTH_CONNECT`; Android ≤ 11 — `BLUETOOTH`, `BLUETOOTH_ADMIN`, `ACCESS_FINE_LOCATION`.
-- Все операции — `suspend`, внутри `Dispatchers.IO`, ошибки маппятся в `AppError.Transport.*`.
+- `SppTransport` — RFCOMM with the standard SPP UUID; tries secure, insecure, and
+  channel-1 sockets.
+- `BleTransport` — GATT service/characteristic discovery, MTU negotiation, notification
+  subscriptions, write callbacks, and chunked writes.
+- `TcpTransport` — raw TCP socket, default port 9100.
+- All operations run on `Dispatchers.IO` and expose suspend functions.
+- Bluetooth permissions are requested by the UI before transport work starts.
 
-### 5.3 Растеризация (`core:raster`)
+### 5.3 Raster pipeline (`core:printing`)
 
-Переносим `Raster.kt` из `phomemo-print`: `GrayImage` (crop, scaleBilinear, adjust, toRaster),
-`RasterImage` (sliceVertical, centeredOn, stride, `isBlack`), `DitherMode` (THRESHOLD, FLOYD_STEINBERG,
-ATKINSON, BAYER). Добавляем:
-- `DocumentRenderer` (Android-модуль или `core:printing`): текст на `android.graphics.Canvas` (Typeface,
-  переносы строк, выравнивание), QR/штрихкоды через ZXing → `Bitmap` → `GrayImage`.
-- `RasterPipeline`: fit-to-width (384/576), поворот, поля, `adjust`, `toRaster` → `RasterImage` (ширина кратна 8).
-- Предпросмотр 1-бит в UI: тот же `RasterImage` → `Bitmap` (чёрные/белые пиксели) — WYSIWYG.
+- `LabelRenderer` renders label designs to a grayscale image.
+- `GrayImage` supports crop, scaling, brightness/contrast adjustment, and conversion to a
+  1-bit raster.
+- Dithering modes include threshold, Floyd–Steinberg, Atkinson, and Bayer.
+- `RasterImage` stores 1-bit rows with a stride that is a multiple of 8, supports vertical
+  slicing, centering, placement, and top offsets.
+- Millimetres are converted to dots at 8 dots/mm (203 dpi).
+- The editor preview and the printer output use the same raster pipeline, so the preview
+  is WYSIWYG.
 
-### 5.4 Протоколы (`core:protocol`)
+### 5.4 Protocols (`core:printing`)
 
-```kotlin
-interface ProtocolEncoder {
-    val profileId: String
-    suspend fun encode(job: PreparedJob, sink: CommandSink)     // пишет команды в поток
-    suspend fun statusQuery(): ByteArray? = null
-    suspend fun parseStatus(raw: ByteArray): PrinterStatus? = null
-}
+Built-in encoders:
+
+- `EscPos` — initialization, `GS v 0` raster, feed, and cut commands.
+- `Phomemo` — Phomemo raster protocol with page splitting and drain timing.
+- `NiimbotPrinter` — BLE connection, frames, raster rows, status, RFID, and paper info.
+- `CatPrinter` — Cat/Meow packet framing with CRC8.
+- `Tspl` and `Cpcl` — label-printer command encoders.
+- `InkTemplateEngine` — interpreter for declarative ZIP pack profiles.
+
+`PrintEngine` selects the encoder from the printer's `driverId`:
+
+- built-in driver IDs (`escpos_58`, `phomemo_m220`, `niimbot_b21s`, …);
+- `template.<packId>:<profileId>:<widthDots>` for ZIP packs;
+- `plugin.<package>:<driver>:<widthDots>` for APK plugins.
+
+### 5.5 Print pipeline
+
+```text
+LabelDesign / PrintContent
+    │
+    ▼
+LabelRenderer ──► GrayImage
+    │
+    ▼
+Raster pipeline (fit width → brightness/contrast → dither → 1-bit) ──► RasterImage
+    │
+    ▼
+PrintEngine encoder (built-in / ZIP pack / APK plugin) ──► command bytes
+    │
+    ▼
+PrinterTransport (SPP / BLE / TCP) ──► printer
+    │
+    ▼
+PrintJob: QUEUED → RENDERING → SENDING(progress) → DONE | FAILED | CANCELLED
 ```
 
-`PreparedJob` содержит готовые `pages: List<RasterImage>`, `params: PrinterParams`, `copies`.
-
-- `EscPosEncoder` — `ESC @`, `GS v 0` (растр по строкам/полосам), `ESC d n` (feed), `GS V` (обрезка, если есть),
-  `ESC a`, плотность/скорость `DC2 # n` / `GS ( E` (где применимо), кодировка текста (CP866/CP1251).
-- `PhomemoEncoder` — BLE/SPP-последовательность инициализации, постраничная/построчная передача растра,
-  feed; точные байты протокола уточняются по дампам с реальных M02/M110/M220 и выносятся в константы.
-- `TemplateEncoder` — интерпретатор декларативного шаблона (см. 6.1); результат — тот же `CommandSink`.
-- `ProtocolRegistry` — выбирает энкодер по `profileId` (`builtin.escpos`, `builtin.phomemo`, `template.<id>`, `plugin.<pkg>.<driver>`).
-
-### 5.5 Конвейер печати (`core:printing`)
-
-```
-PrintJobRequest
-   │
-   ▼
-DocumentRenderer ──► GrayImage (на страницу/блок)
-   │
-   ▼
-RasterPipeline (fit width → brightness/contrast → dither → 1-bit) ──► List<RasterImage>
-   │
-   ▼
-ProtocolRegistry.encoder(profileId)  ──►  CommandSink (байты)
-   │            ▲
-   │            └── TemplateEncoder / PluginEncoder (через PluginHost)
-   ▼
-Transport (SPP / BLE / TCP): writeChunked(...)
-   │
-   ▼
-PrintJob state: QUEUED → RENDERING → SENDING(progress 0..1) → DONE | FAILED | CANCELLED
-```
-
-- `PrintQueue` — на каждый принтер свой `Channel`/`Mutex`, задания выполняются строго последовательно;
-  UI получает `Flow<PrintJob>`.
-- Прогресс: количество отправленных байт / всего (для шаблонов/плагинов — по мере чтения потока команд).
-- Отмена: `Job.cancel()` → закрытие `Transport`, состояние `CANCELLED`, вибро-сигнал.
-- Повторы: только на этапе подключения (1–2 попытки с backoff), не на этапе отправки данных.
+- Jobs are persisted by `PrintJobRepository` before printing starts.
+- `PrintDispatcher` is implemented in `:app` by `ServicePrintDispatcher`.
+- `PrintService` is a foreground service with a connected-device type, progress
+  notification, and a Cancel action.
+- Cancellation marks the job as `CANCELLED` and closes the transport.
+- Interrupted jobs are marked as failed when the service restarts.
+- Retries are limited to the connection phase; data sending is not retried automatically.
 
 ---
 
-## 6. Плагины: гибридная модель
+## 6. Plugins: hybrid model
 
-### 6.1 Плагины-шаблоны (ZIP, данные без кода)
+### 6.1 ZIP protocol packs (data only)
 
-Пакет протокола — обычный `.zip`-архив с JSON-файлами; отдельного расширения нет.
-Старые `.inkplugin` тоже работают, потому что это тот же ZIP.
+A protocol pack is a plain `.zip` archive with JSON files. There is no custom extension;
+legacy `.inkplugin` files work because they are the same ZIP format.
 
-```
+```text
 manifest.json          # schema, id, name, version, author, description
-templates/<id>.json    # профили принтера: команды init, raster, feed, cut и параметры
+templates/<id>.json    # printer profiles: init, raster, feed, cut, timing
 ```
 
-Импорт через SAF (`OpenDocument`), проверка лимитов (2 МБ архив, 8 МБ распакованный,
-64 файла, 32 профиля, 200 команд на профиль), хранение в `SharedPreferences`
-(`openthermalprint_inkplugins`), включение/выключение/удаление. Профиль описывает только
-байты и параметры: код не выполняется, сеть недоступна. Подробный формат и пример —
-в [`PLUGINS.md`](PLUGINS.md), раздел 3.
+Import uses SAF (`OpenDocument`) and validates size limits (2 MB archive, 8 MB
+uncompressed, 64 entries, 32 profiles, 200 commands per profile). Packs are stored in
+`SharedPreferences` (`openthermalprint_inkplugins`) and can be enabled, disabled, or
+deleted. Profiles describe bytes and parameters only: no code runs and there is no
+network access. See [`PLUGINS.md`](PLUGINS.md), section 3, for the full format.
 
-Стили растра: `escpos_gsv0`, `phomemo_raster`, `row_stream`, `graphics_column`.
-Команды: `hex`, `ascii`, `feed`, `repeat`, `op`. Включённые пакеты добавляют драйверы
-`template.<packId>:<profileId>:<widthDots>` в список выбора принтера.
-Встроенные драйверы ESC/POS, Phomemo и Niimbot остаются Kotlin-кодом.
+Raster styles: `escpos_gsv0`, `phomemo_raster`, `row_stream`, `graphics_column`.
+Commands: `hex`, `ascii`, `feed`, `repeat`, `op`. Enabled packs add
+`template.<packId>:<profileId>:<widthDots>` drivers to printer setup.
 
-### 6.2 APK-плагины (код в отдельном процессе)
+### 6.2 APK plugins (code in a separate process)
 
-Плагин — отдельное приложение, публикующее `Service` с action `app.openthermalprint.action.PRINTER_PLUGIN`.
+A plugin is a separate app that publishes a `Service` with the action
+`app.openthermalprint.action.PRINTER_PLUGIN`.
 
-**Публичный SDK** (`sdk/plugin-api`, отдельный артефакт, semver):
+**Public SDK** (`sdk/plugin-api`):
 
 ```kotlin
 package app.openthermalprint.plugin
 
 interface PrinterPlugin {
-    val sdkVersion: Int              // версия контракта, которую реализует плагин
-    val descriptor: PluginDescriptor // id, name, version, author, supported profiles/drivers
+    val sdkVersion: Int
+    val descriptor: PluginDescriptor
     fun createDriver(profileId: String): PrinterDriver?
 }
 
 interface PrinterDriver {
     val capabilities: Capabilities
-    fun encode(job: PrintJobPayload, out: CommandSink)     // байты команд; job = файл с JSON + страницы растра
+    fun encode(job: PrintJobPayload, out: CommandSink)
     fun statusQuery(): ByteArray? = null
     fun parseStatus(raw: ByteArray): PrinterStatus? = null
 }
 ```
 
-Под капотом — AIDL-интерфейс и `Parcelable`-DTO; **бинарные данные (страницы растра, поток команд)
-передаются через `ParcelFileDescriptor`/pipe, а не через Binder-транзакцию** (лимит ~1 МБ на транзакцию,
-большие картинки его превышают). Плагин получает:
+Under the hood, AIDL interfaces and Parcelable DTOs are used. Binary data (raster pages
+and the command stream) is passed through `ParcelFileDescriptor` or temporary files, not
+through Binder transactions, avoiding the ~1 MB transaction limit.
 
-- `PrintJobPayload`: `job.json` (параметры, копии, ширина бумаги) + сырые 1-битные страницы (read-only fd);
-- `CommandSink`: write-only fd (pipe) или временный файл, который хост читает чанками и сам отправляет в транспорт.
+The plugin receives:
 
-**Хост (`core:plugins`)**
-- `PluginDiscovery` — `PackageManager.queryIntentServices` (в манифесте `:app` — `<queries>` с action),
-  исключение собственного пакета, список установленных плагинов + версия/описание.
-- `PluginConnection` — bind с таймаутом, handshake `sdkVersion` (поддерживаем диапазон, например 1.x),
-  watchdog на вызовы (таймаут → `RemoteException`/`DeadObjectException` → задание `FAILED`, плагин помечается
-  «сломан», остальные принтеры работают).
-- `PluginEncoder` реализует `ProtocolEncoder`: дергает `PrinterDriver.encode`, читает поток команд и отдаёт в `CommandSink`.
-- Для интерактивных протоколов (запрос статуса/ручная подача): хост делает round-trip
-  `driver.statusQuery() → transport.write/read → driver.parseStatus()`; плагин **не** получает прямого доступа к Bluetooth/сети.
-- Пользователь включает плагин осознанно: на экране «Плагины» показываем автора, версию, пакет, запрашиваемые
-  разрешения самого APK-плагина; по умолчанию новый плагин выключен.
-- `samples/sample-plugin` — минимальный плагин-образец + README «как написать свой» (он же — приёмочный тест контракта).
+- `PrintJobPayload`: `job.json` (parameters, copies, paper width) plus raw 1-bit pages
+  through a read-only file descriptor.
+- `CommandSink`: a write-only file descriptor or temporary file that the host reads in
+  chunks and sends through the transport itself.
 
-### 6.3 Жизненный цикл плагина/драйвера
+Host behavior:
 
-`обнаружен → совместим по SDK → включён пользователем → привязан (bind) → используется`.
-Отключение/удаление APK → принтеры, ссылающиеся на его профиль, помечаются «драйвер недоступен»,
-история печати сохраняется.
+- `ApkPluginHost` discovers services through `PackageManager`, filters the host package,
+  checks `sdkVersion`, and lists installed plugins with version and description.
+- Binding has a 5-second timeout; encoding has a 15-second timeout.
+- A failed plugin marks the job as failed and the plugin as broken; other printers keep
+  working.
+- Plugins are disabled by default. The Plugins screen shows author, version, package, and
+  requested APK permissions.
+- Plugins never get direct Bluetooth or network access.
+- If a plugin is disabled or removed, printers using its driver are marked “driver
+  unavailable”; print history is preserved.
+
+### 6.3 Plugin lifecycle
+
+```text
+discovered → SDK compatible → enabled by user → bound → used
+```
+
+Disabling or uninstalling an APK plugin does not delete saved printers or print history;
+affected printers are marked unavailable until the plugin returns.
 
 ---
 
-## 7. Хранение данных (`core:data`)
+## 7. Data storage (`core:data`)
 
-**Room** (KSP, схемы экспортируются):
-- `printers` — сохранённые принтеры (id, name, profileId, transportType, transportJson, paramsJson, createdAt).
-- `print_jobs` — история (id, printerId, printerNameSnapshot, contentType, previewPath?, status, errorCode,
-  bytesTotal, bytesSent, createdAt, finishedAt).
-- `templates` — импортированные/встроенные шаблоны (id, name, version, author, source, enabled, json, updatedAt).
-- `plugin_state` — включённые APK-плагины (packageName, driverIds, enabled, lastSeenVersion).
+The app uses `SharedPreferences` with JSON payloads and small files. There is no Room or
+DataStore dependency in the current implementation.
 
-**DataStore (Preferences)**: тема (system/light/dark, dynamic color), режим вибро (off/subtle/full),
-язык, ширина бумаги по умолчанию, показывать ли расширенные настройки.
+| Store | Preferences name | Contents |
+|---|---|---|
+| Settings | `openthermalprint_settings` | theme, dynamic color, haptics, animation speed, language, accent, battery display, onboarding flag |
+| Printers | `openthermalprint_printers` | saved `PrinterConfig` list as JSON |
+| Print jobs | `openthermalprint_jobs` | queue and history as JSON, capped at 100 entries |
+| Labels | `openthermalprint_labels` | saved labels and folders |
+| Templates | `openthermalprint_templates` | user templates as JSON |
+| Fonts | `openthermalprint_fonts` | imported font metadata |
+| Plugins | `openthermalprint_plugins` | enabled plugin IDs and settings |
+| Protocol packs | `openthermalprint_inkplugins` | installed ZIP packs and profiles |
+| Translations | `openthermalprint_translations` + `filesDir/translations` | active language and installed JSON packs |
 
-**Файлы**: `filesDir/previews/` (превью последних заданий, очистка по LRU), `filesDir/templates/`.
+Repositories (`PrinterRepository`, `PrintJobRepository`, `TemplateRepository`,
+`LabelRepository`, `FontRepository`, `PluginRepository`, `InkPluginRepository`,
+`TranslationRepository`, `OpenThermalPrintSettings`) expose `StateFlow` state and are
+provided through Hilt in `:app`.
 
-Репозитории (`PrinterRepository`, `JobHistoryRepository`, `TemplateRepository`, `SettingsRepository`,
-`PluginRepository`) объявляются интерфейсами в `core:model`/`core:common` (или в самих `core:data`-модулях)
-и внедряются через DI.
+Import and export use SAF (`OpenDocument` / `CreateDocument`). Exported data is plain JSON
+or a plain ZIP archive; no executable content is imported.
 
 ---
 
 ## 8. UI/UX: Material 3
 
-### 8.1 Тема и визуальный язык
-- **Material 3** c `dynamicColor = true` на Android 12+ (Material You), фирменная fallback-схема —
-  seed-цвет «термический янтарь» (`#FF7A00`), нейтральные поверхности цвета термобумаги, тёмная тема.
-- `OpenThermalPrintTheme`: colorScheme (light/dark), typography (Roboto Flex по умолчанию, monospace для
-  hex-превью команд), shapes, `LocalHaptics`, `LocalSpacing`.
-- Компоненты M3: `NavigationBar`, `TopAppBar` (Medium/Large на корневых экранах), `Card`/`ElevatedCard`,
-  `FilledTonalButton`, `SegmentedButton` (режимы дизеринга, выбор транспорта), `FilterChip`, `ModalBottomSheet`
-  (опции печати), `Snackbar` с action «Отменить», `LinearProgressIndicator` для отправки.
-- Edge-to-edge (`enableEdgeToEdge`), `WindowInsets`, адаптивность под планшеты (лandшафт: список + деталь).
+### 8.1 Theme and visual language
 
-### 8.2 Экраны и навигация
+- **Material 3** with `dynamicColor = true` on Android 12+ (Material You). The fallback
+  palette uses a warm “thermal amber” seed color, neutral paper-like surfaces, and a dark
+  theme.
+- `OpenThermalPrintTheme` provides the color scheme, typography, shapes, `LocalHaptics`,
+  and motion settings.
+- Components include `NavigationBar`, `TopAppBar`, cards, filled tonal buttons, segmented
+  buttons, filter chips, modal bottom sheets, snackbars, and progress indicators.
+- Edge-to-edge layout with `WindowInsets` and adaptive behavior for larger screens.
 
-| Маршрут | Экран | Содержимое |
+### 8.2 Screens and navigation
+
+| Route | Screen | Contents |
 |---|---|---|
-| `printers` (старт) | Принтеры | Список сохранённых принтеров (статус-чип, последняя печать, быстрое «Печать»), FAB «Добавить», пустое состояние |
-| `printers/add` | Добавление | Шаг 1: драйвер (встроенный/шаблон/плагин); шаг 2: транспорт (BT-сканирование / BLE / IP:port); шаг 3: имя, ширина бумаги, тестовая печать |
-| `printers/{id}` | Карточка принтера | Параметры, тестовая печать, переименование, удаление, диагностика (статус, ответ на запрос) |
-| `print/{printerId}` | Печать | Конструктор: Текст / Изображение / QR / Штрихкод (+ композит), живой 1-бит предпросмотр, панель опций (дизеринг, яркость, контраст, плотность, ширина, копии, feed), большая кнопка «Печать» |
-| `plugins` | Плагины | Сегменты «Шаблоны» / «APK-плагины»; импорт ZIP, включение/выключение, детали, «Как написать плагин» |
-| `history` | История | Список заданий со статусами, повтор, очистка |
-| `settings` | Настройки | Тема, вибро, язык, о приложении, версия SDK |
+| `printers` (start) | Printers | Saved printers, status, last print, quick print, Add FAB, empty state |
+| `print` | Print | Label editor, element inspector, templates, live 1-bit preview, print button |
+| `plugins` | Plugins | Template pack, ZIP protocol packs, APK plugins, import and enable/disable |
+| `history` | History | Print jobs with statuses, reprint, cancel, clear |
+| `settings` | Settings | Theme, accent, haptics, animation speed, battery display, onboarding restart, about |
+| `languages` | Languages | Built-in and custom translation packs |
 
-Навигация — Navigation-Compose, типобезопасные маршруты; `:app` собирает `NavHost` из маршрутов фич;
-переходы между фичами — через колбэки/общий `Navigator`-контракт в `core:common` (без зависимости фич друг от друга).
+Navigation uses Navigation Compose with type-safe serializable routes. `:app` owns the
+`NavHost`; feature modules expose screens and callbacks without depending on each other.
 
-### 8.3 Вибро (`core:haptics`)
-
-Единый сервис, а не разрозненные вызовы:
+### 8.3 Haptics (`core:haptics`)
 
 ```kotlin
-enum class HapticEvent { Tap, Pick, Toggle, Confirm, Success, Warning, Error, LongPress, PrintDone, PrintFailed }
+enum class HapticEvent {
+    Tap, Pick, Toggle, Confirm, Success, Warning, Error,
+    LongPress, PrintDone, PrintFailed,
+}
 
 interface Haptics {
     fun perform(event: HapticEvent)
 }
 ```
 
-- `AndroidHaptics` (реализация): API 29+ — `VibrationEffect.createPredefined(EFFECT_TICK / EFFECT_CLICK /
-  EFFECT_HEAVY_CLICK / EFFECT_DOUBLE_CLICK)` или `View.performHapticFeedback(HapticFeedbackConstants.*)`
-  (уважает системную настройку «Вибрация при касании»); API 26–28 — `VibrationEffect.createWaveform(...)`;
-  проверка `vibrator.hasVibrator()`.
-- Настройка пользователя в `SettingsRepository`: `Off / Subtle / Full` (амплитуда/длительность).
-  Системные «не беспокоить»/беззвучный режим не ломаем: вибро не критично для работы.
-- Карта событий: выбор в списке/чипе — `Pick`; переключение — `Toggle`; успешная отправка — `Success`
-  (короткий двойной), ошибка — `Error` (более тяжёлый), долгое нажатие — `LongPress`, завершение печати — `PrintDone`.
-- В Compose: `Modifier.hapticClick(event)` и `LocalHaptics.current` (в Compose-превью — no-op).
+- `AndroidHaptics` uses predefined vibration effects on API 29+ and waveform effects on
+  API 26–28, respecting the system touch-vibration setting.
+- The user setting is `Off / Subtle / Full`.
+- Compose exposes `LocalHaptics.current`; previews use a no-op implementation.
 
-### 8.4 Доступность
-- Контент-описания для иконок, минимальная зона нажатия 48 dp, поддержка масштаба шрифта, контрастные
-  статусы (не только цветом, но и иконкой/текстом), `LiveRegion` для прогресса печати.
+### 8.4 Accessibility
 
----
-
-## 9. Фоновая печать
-
-- `PrintService : LifecycleService` (foreground, тип `connectedDevice`; для TCP добавляем `dataSync` в manifest)
-  запускается на время активного задания — печать продолжается при свёрнутом приложении.
-- Уведомление с прогрессом (`setForegroundServiceBehavior`, `POST_NOTIFICATIONS` запрашиваем на 13+)
-  и кнопкой «Отменить»; по завершении — короткое уведомление «Напечатано» (вибро, если включено).
-- `PrintQueue` живёт в `core:printing` как синглтон-скоуп приложения; `PrintService` лишь держит процесс
-  «живым» и показывает статус. Если задание короткое (< ~3 c) и приложение на переднем плане — сервис не стартуем.
+- Content descriptions for icons.
+- Minimum touch target of 48 dp.
+- Font-scale support.
+- Status is conveyed by icon/text, not color alone.
+- Print progress is exposed as a live region where possible.
 
 ---
 
-## 10. Технологический стек
+## 9. Background printing
 
-| Слой | Выбор |
+- `PrintService` is a foreground service with the `connectedDevice` type. It keeps
+  printing alive while the app is in the background.
+- The notification shows progress and has a **Cancel** action. Completion and failure
+  notifications are separate.
+- The queue lives in `PrintJobRepository`; `ServicePrintDispatcher` in `:app` submits jobs
+  and starts the service.
+- If the process dies mid-print, `PrintService` marks interrupted jobs as failed on the
+  next start.
+- Short jobs still go through the same queue, so behavior is consistent.
+
+---
+
+## 10. Technology stack
+
+| Layer | Choice |
 |---|---|
-| Язык | Kotlin 2.0.x, JVM target 17 |
-| Сборка | AGP 8.7.x, Gradle 8.11 (wrapper уже есть в `phomemo-print`), version catalog `libs.versions.toml` |
-| UI | Jetpack Compose (BOM), Material 3, Navigation-Compose, Activity-Compose |
-| DI | Hilt (KSP) + `hilt-navigation-compose` |
-| Асинхронность | Coroutines + Flow |
-| Хранение | Room (KSP), DataStore Preferences |
-| Сериализация | kotlinx.serialization (JSON-шаблоны, история транспорта) |
-| QR/штрихкоды | ZXing core (`com.google.zxing:core`) |
-| Изображения | Coil (превью в списке истории) или `ImageDecoder` + собственный рендер |
+| Language | Kotlin 2.0.21, JVM target 17 |
+| Build | AGP 8.7.3, Gradle 8.11.1 wrapper, version catalog `libs.versions.toml` |
+| UI | Jetpack Compose (BOM 2024.10.01), Material 3, Navigation Compose |
+| DI | Hilt 2.52 with KSP and `hilt-navigation-compose` |
+| Async | Coroutines 1.9.0 and Flow |
+| Serialization | kotlinx.serialization JSON 1.7.3 |
+| QR/barcodes | ZXing core 3.5.3 |
+| SVG | AndroidSVG 1.4 |
+| Storage | SharedPreferences + JSON, app files directory |
 | SDK | `compileSdk 35`, `targetSdk 35`, `minSdk 26` |
-| Тесты | JUnit4 + kotlinx-coroutines-test + Turbine, Robolectric для рендера, Compose UI Test, скриншоты (Roborazzi — опционально) |
+| Tests | JUnit 4 unit tests |
 
 ---
 
-## 11. Тестирование
+## 11. Testing
 
-- **Юнит-тесты**: `core:raster` (эталонные растры для каждого дизеринга), `core:protocol` (golden-байты
-  ESC/POS/Phomemo/шаблонов на фиксированных входах), `TemplateEngine` (валидация схемы, негативные кейсы,
-  лимиты), `PluginHost` (фейковый AIDL-сервис: handshake, таймаут, падение, большой поток команд).
-- **Robolectric/инструментальные**: `DocumentRenderer` (текст/QR в растр), Room-миграции, `AndroidHaptics`
-  (через `ShadowVibrator`).
-- **UI-тесты**: сценарии «добавить принтер → тестовая печать → конструктор → отправить» на фейковом транспорте.
-- **E2E на железе**: ручной чек-лист на Phomemo M220 (SPP/BLE) и Niimbot (BLE), сохранение дампов
-  команд для регрессий.
+Current automated tests:
 
----
+- `core:model` — label-size and model behavior.
+- `core:printing` — ESC/POS, Phomemo, Cat/Meow, Niimbot status/roll parsing, discovered
+  printer sorting, and raster alignment.
 
-## 12. Роадмап
+Build verification:
 
-| Этап | Содержание | Результат |
-|---|---|---|
-| **M0. Каркас** | Multi-module Gradle, `build-logic`, тема M3, `core:haptics`, навигационный shell, CI-сборка | Собирается и запускается пустое приложение с темой и вкладками |
-| **M1. Печать** | `core:raster` (перенос из `phomemo-print`), `core:transport` (SPP, BLE, TCP), `core:protocol` (ESC/POS, Phomemo), `core:printing`, фичи `printers` + `print`, предпросмотр | Можно добавить принтер и напечатать текст/картинку/QR/штрихкод |
-| **M2. Шаблоны** | Схема профиля, `TemplateEngine`, ZIP импорт/валидация, отключение/удаление | ✅ реализовано |
-| **M3. APK-плагины** | `sdk:plugin-api` (AIDL), `ApkPluginHost` (discovery, bind, файлы вместо Binder-лимита, таймауты), `samples/sample-plugin` | ✅ реализовано |
-| **M4. Полировка** | `PrintService`, очередь/история, share-target, TCP в UI, TSPL/CPCL, release-подпись | ✅ реализовано |
-
----
-
-## 13. Принятые решения и что осталось уточнить
-
-**Решено**
-1. Название — **OpenThermalPrint**, `applicationId = app.openthermalprint` (переименован вместе с брендом).
-2. Язык интерфейса — **английский** (все строки сразу в `res/values/strings.xml`, без хардкода).
-3. Устройства для проверки — **Phomemo M220** и **Niimbot** (ретро-корпус).
-4. DI — **Hilt** (стандарт Google для Android; KSP уже нужен для Room).
-5. `minSdk 26` — приложение работает на Android 8.0 и новее (покрывает практически все актуальные
-   телефоны; BLE API и `VibrationEffect` там уже есть). При необходимости снизим до 24.
-
-**Осталось уточнить**
-1. Точная модель Niimbot (B21 / B1 / B18 / D11 / …) — от неё зависит таблица команд и ширина бумаги;
-   нужны ли дампы BLE-обмена или можно опираться на открытые reverse-engineering описания протокола.
-2. Какой транспорт у Phomemo M220 на вашем экземпляре: только BLE или также Bluetooth Classic SPP
-   (в разных ревизиях бывает по-разному; поддержим оба).
-3. ~~`.inkplugin` — оставляем такое расширение пакетов шаблонов?~~ Решено: используем обычный `.zip`.
-
----
-
-## 14. Что реализовано в M1/M1.5 (фактическая структура)
-
-Проектные `core:transport`, `core:raster`, `core:protocol` объединены в **`core:printing`** —
-так меньше модулей и нет циклических зависимостей; разделение осталось внутри пакета
-(`Transport.kt`, `Raster.kt`, `EscPos.kt`, `LabelRenderer.kt`, `PrintEngine.kt`).
-
-```
-:core:data      OpenThermalPrintSettings (SharedPreferences), PrinterRepository (JSON в prefs),
-                TranslationRepository (файлы в filesDir/translations)
-:core:i18n      Strings + LocalStrings, tr(), UiText (текст из ViewModel)
-:core:printing  RasterImage/GrayImage, ESC/POS, SPP/BLE transports, PrintEngine
-:feature:printers  PrintersViewModel (поиск, добавление, тестовая печать)
-:feature:print     PrintViewModel (композер + тестовая этикетка)
-:feature:settings  SettingsScreen, LanguagesScreen/LanguagesViewModel
+```bash
+./gradlew test
+./gradlew :app:assembleDebug
+./gradlew :app:assembleProfile
+./gradlew :app:assembleRelease
 ```
 
-### 14.1 Настройки и анимация
-- Все настройки сохраняются сразу (`SharedPreferences`), состояние отдаётся через `StateFlow`.
-- Скорость анимации: `AnimationSpeed` (`OFF/SLOW/NORMAL/FAST`) → `Motion.duration(baseMs)`.
-  `LocalMotion` провайдится в `MainActivity` и применяется к переходам `NavHost`; в настройках
-  есть живой предпросмотр, который ускоряется/замедляется вместе с настройкой.
-- Отдельная настройка языка; «System default» подхватывает установленный пакет, совпадающий
-  с языком устройства (`ru/es/de` идут в комплекте).
+Hardware testing status:
 
-### 14.2 Переводы без пересборки
-- Строки ищутся через `tr(R.string.…, args)`. `Strings` резолвит имя ресурса
-  (`getResourceEntryName`) и подменяет значение из активного JSON-пакета; отсутствующие ключи
-  берутся из английских ресурсов.
-- Пакет: `{ schema, name, languageTag, base, strings: { resource_name: "текст" } }`.
-- Встроенные паки лежат в `assets/translations`, копируются в `filesDir/translations` один раз
-  и дальше неотличимы от пользовательских: их можно выбрать, удалить, заменить.
-- Импорт/экспорт — через SAF (`OpenDocument` / `CreateDocument`), без `INTERNET`.
-- `tools/gen_translations.py` собирает `en.json` из всех `strings.xml` и накладывает
-  переводы ru/es/de, чтобы ключи не расходились с ресурсами.
+- **Phomemo M220** — tested.
+- **Niimbot B21S** — tested.
+- All other listed printer models and protocols still need real-device testing.
+- Test reports and protocol dumps are welcome.
 
-### 14.3 Принтеры для теста
-- Добавление: скан BLE + список сопряжённых Classic-устройств + ручной ввод адреса/порта (SPP, BLE, TCP).
-- Драйверы: ESC/POS 58/80 мм и семейство Phomemo M110/M220/M221 (собственный raster-протокол:
-  заголовок speed/density/media, `GS v 0`, финальные команды `1F F0 05/03`). Драйвер угадывается
-  по имени Bluetooth-устройства.
-- Длинные задания Phomemo режутся на страницы (M220/M221 — до 1200 строк), отправка идёт
-  порциями 512 байт с паузой 20 мс; после последнего байта сокет держится открытым, пока головка
-  не допечатает страницу.
-- Транспорты: SPP (secure → insecure → RFCOMM-канал 1) и BLE (поиск writable-характеристики,
-  предпочтение vendor-сервису `…ff02`, MTU 247, чанки по `mtu-3`).
-- Автоопределение модели: `PrinterModels.detect(name)` ищет M221 / M220 / M110-M120-M200 в имени
-  Bluetooth-устройства и подставляет драйвер; в диалоге это видно как «Определено: …», а ручной
-  выбор драйвера отключает автоподстановку.
-- Размер этикетки (`LabelSize`, мм): `0` по ширине — вся головка, `0` по высоте — рулон без
-  фиксированной длины. Максимальные ширина и высота задаются в настройках принтера вручную и не
-  ограничены шириной печатающей головки; свой размер ограничен только этими лимитами (минимум
-  10×5 мм). Этикетка шире головки рендерится и отправляется в своей ширине без горизонтального
-  выравнивания. Для фиксированного размера битмап рендерится ровно такой высоты, поэтому
-  вырубленные этикетки печатаются без сдвига.
-- Размер этикетки выбирается на вкладке **Печать**, а положение (слева / по центру / справа),
-  оффсеты по краям (X/Y в мм), имя принтера и тестовая печать — в настройках принтера. Всё это
-  хранится в `PrinterConfig` (`labelSize`, `labelAlign`, `offsetXMm`, `offsetYMm`) и применяется
-  в `PrintEngine.render` через `RasterImage.placedOn` / `withTopOffset`.
-- Меню **Добавить**: автоопределение (скан + драйвер по имени), каталог моделей (группировка по
-  производителям, иллюстрации, выбор модели), выбор производителя и модели с поиском по
-  Bluetooth, ручное добавление и Demo-принтер. Список найденных устройств живёт в диалоге.
-- Каталог и менеджер принтеров используют общий `PrinterThumbnail` (векторная «фотография»
-  устройства) и единые `MaterialTheme.shapes`.
-- Конфигурация принтеров экспортируется в JSON и импортируется обратно через SAF; при импорте
-  дубликаты по Bluetooth-адресу пропускаются, конфликтующие id перегенерируются.
-- Печать: текст или тестовая этикетка (заголовок, имя принтера, драйвер, время, QR),
-  дизеринг Флойда–Стейнберга, ESC/POS `GS v 0`, прогресс по байтам, вибро по результату.
-- Превью: `PrintEngine.render()`/`preview()` отдают тот же 1-битный растр, что уходит в драйвер
-  (с центрированием на бумаге), а композер показывает его над полем ввода и обновляет при вводе,
-  смене принтера и изменении размера этикетки.
-- Печать требует только `BLUETOOTH_CONNECT`; скан — `BLUETOOTH_SCAN` (+ геолокация до Android 12).
-- TCP-транспорт доступен в добавлении и настройках принтера (хост и порт, по умолчанию 9100).
+---
 
-### 14.4 Оформление и первый запуск
-- Акцентный цвет (`AccentColor`) хранится в настройках; `ColorScheme.withAccent` выводит роли
-  primary/secondary/tertiary из seed-цвета, сохраняя нейтральную основу. При выборе акцента
-  динамический цвет отключается, чтобы выбор был виден.
-- Общие радиусы заданы в `OpenThermalPrintShapes`; экраны больше не используют локальные `RoundedCornerShape`.
-- Мастер первого запуска (`OnboardingScreen` в `:feature:settings`) ведёт по шагам: принтер,
-  скорость анимаций, цвет, вибрация. Флаг `wizard_completed` хранится в `OpenThermalPrintSettings`, мастер
-  можно перезапустить из настроек.
+## 12. Implementation notes
 
-### 14.5 Производительность
-- `OpenThermalPrintTheme` кэширует `ColorScheme` через `remember(dark, dynamicColor, context)`: раньше
-  `dynamicLightColorScheme`/`dynamicDarkColorScheme` пересобирали палитру на каждой рекомпозиции
-  темы (а это происходит при каждом переходе и изменении состояния) — главный источник «15 fps».
-- `ProvideMotion` запоминает `Motion(speed)`, чтобы CompositionLocal не менялся на каждом кадре.
-- Превью этикетки рендерится в фоне с дебаунсом 180 мс; в APK добавлен `profileinstaller`,
-  который устанавливает baseline-профили Compose.
-- Для тестов на телефоне собирайте `assembleProfile`: тот же applicationId и ключ, что у debug,
-  но `isDebuggable = false` (без отладочных проверок Compose).
+### 12.1 Settings and animation
+
+- Settings are saved immediately to `SharedPreferences` and exposed as `StateFlow`.
+- Animation speed is an enum (`OFF`, `SLOW`, `NORMAL`, `FAST`) mapped to
+  `Motion.duration(baseMs)`.
+- `LocalMotion` is provided in `MainActivity` and applied to `NavHost` transitions.
+- The language setting supports “System default”, which picks a bundled pack matching the
+  device language (`ru`, `es`, `de`).
+
+### 12.2 Translations without rebuilding
+
+- Strings are resolved through `tr(R.string.…)`. `Strings` looks up the resource entry
+  name and replaces it with the value from the active JSON pack; missing keys fall back to
+  English resources.
+- Pack format:
+  `{ schema, name, languageTag, base, strings: { resource_name: "text" } }`.
+- Bundled packs live in `assets/translations`, are copied to `filesDir/translations` once,
+  and then behave like user packs: they can be selected, deleted, or replaced.
+- Import and export use SAF (`OpenDocument` / `CreateDocument`).
+- `tools/gen_translations.py` builds `en.json` from all `strings.xml` files and overlays
+  Russian, Spanish, and German translations.
+
+### 12.3 Printer setup
+
+- Add flow: BLE scan, paired Classic devices, or manual address/port entry (SPP, BLE,
+  TCP).
+- Drivers: ESC/POS 58/80 mm, Phomemo M110/M220/M221, Niimbot B1/B21/B21S/D11/D11S/D110,
+  Cat/Meow, TSPL, CPCL, ZIP packs, and APK plugins.
+- Model detection uses the Bluetooth device name; manual driver selection disables
+  auto-detection.
+- Label size (`LabelSize`, mm): width `0` means the full print head; height `0` means a
+  continuous roll. User limits are stored in `PrinterConfig` and applied during
+  rendering.
+- Fixed-size labels render a bitmap with exactly that height, so die-cut labels print
+  without shifting.
+- Printer configurations can be exported to JSON and imported back through SAF.
+  Duplicates by Bluetooth address are skipped, and conflicting IDs are regenerated.
+- TCP is available in printer setup and settings (host and port, default 9100).
+
+### 12.4 Preview and rendering
+
+- `PrintEngine.render()` and `preview()` return the same 1-bit raster that is sent to the
+  driver, including paper alignment.
+- The print screen shows this preview and updates it when the text, printer, or label size
+  changes.
+- Roll labels grow in height with their content; fixed labels match the configured media
+  size.
+
+### 12.5 Visual design and onboarding
+
+- Accent color is stored in settings. `ColorScheme.withAccent` derives
+  primary/secondary/tertiary roles from the seed color while keeping neutral surfaces.
+  Selecting an accent disables dynamic color so the choice is visible.
+- Shared corner radii live in `OpenThermalPrintShapes`; screens do not define local
+  `RoundedCornerShape` values.
+- `OnboardingScreen` walks through printer setup, animation speed, accent color, and
+  haptics. The `wizard_completed` flag is stored in `OpenThermalPrintSettings`, and the
+  wizard can be restarted from settings.
+
+### 12.6 Performance
+
+- `OpenThermalPrintTheme` caches `ColorScheme` with
+  `remember(dark, dynamicColor, context)` to avoid rebuilding the palette on every theme
+  recomposition.
+- `ProvideMotion` remembers `Motion(speed)` so the CompositionLocal does not change on
+  every frame.
+- The label preview renders in the background with a 180 ms debounce.
+- The APK includes `profileinstaller`, which installs Compose baseline profiles.
+- Use `assembleProfile` for on-device performance checks: it has the same application ID
+  and signing key as debug but `isDebuggable = false`.
