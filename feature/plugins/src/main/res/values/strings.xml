@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugins_intro">Plugins add optional features. Printer protocols are built in; packs and APK plugins add more drivers.</string>
+    <string name="plugins_templates_title">Template pack</string>
+    <string name="plugins_templates_body">Adds label templates to Print: six ready-made labels, saving the current label as a template, and importing or exporting template files.</string>
+    <string name="plugins_ink_title">Protocol packs (.zip)</string>
+    <string name="plugins_ink_body">Declarative printer profiles with init, raster, feed and cut commands, packaged in a plain ZIP file. Packs are data only and contain no code.</string>
+    <string name="plugins_ink_import">Import .zip</string>
+    <string name="plugins_ink_empty">No protocol packs installed.</string>
+    <string name="plugins_apk_title">APK plugins</string>
+    <string name="plugins_apk_body">Separate apps that provide printer protocols. Each plugin must be enabled before use and cannot access Bluetooth or the network directly.</string>
+    <string name="plugins_apk_refresh">Scan installed plugins</string>
+    <string name="plugins_apk_empty">No APK plugins found.</string>
+    <string name="plugins_apk_scanning">Scanning installed plugins…</string>
+    <string name="plugins_delete">Delete</string>
+    <string name="plugins_pack_profiles">Profiles: %1$d</string>
+    <string name="plugins_apk_meta">%1$s · v%2$s · %3$s</string>
+    <string name="plugins_apk_drivers">Drivers: %1$s</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_empty_title">No print jobs yet</string>
+    <string name="history_empty_body">Everything you print will appear here with its status and a quick reprint action.</string>
+    <string name="history_clear">Clear history</string>
+    <string name="history_reprint">Reprint</string>
+    <string name="history_cancel">Cancel</string>
+    <string name="history_delete">Delete</string>
+    <string name="history_text_job">Text label</string>
+    <string name="history_test_label">Test label</string>
+    <string name="history_label_job">Label design</string>
+    <string name="history_status_queued">Queued</string>
+    <string name="history_status_rendering">Preparing</string>
+    <string name="history_status_sending">Sending</string>
+    <string name="history_status_sending_progress">Sending · %1$d%%</string>
+    <string name="history_status_done">Printed</string>
+    <string name="history_status_failed">Failed</string>
+    <string name="history_status_cancelled">Cancelled</string>
+</resources>

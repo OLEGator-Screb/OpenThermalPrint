@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
+  <rect width="108" height="108" rx="24" fill="#A8E6CF"/>
+  <g transform="translate(54 54.5) scale(0.65) translate(-54 -54.5)"
+     fill="none" stroke="#12372A" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Paper feeding from the top -->
+    <path stroke-width="4" d="M42,40 L42,28 Q42,25 45,25 L63,25 Q66,25 66,28 L66,40"/>
+    <!-- Printer body -->
+    <path stroke-width="4" d="M35,40 L73,40 Q80,40 80,47 L80,63 Q80,70 73,70 L35,70 Q28,70 28,63 L28,47 Q28,40 35,40 Z"/>
+    <!-- Output slot -->
+    <path stroke-width="4" d="M43,54 L65,54"/>
+    <!-- Printed label coming out below -->
+    <path stroke-width="4" d="M42,70 L42,81 L66,81 L66,70"/>
+    <!-- Printed line on the label -->
+    <path stroke-width="3" d="M48,75 L60,75"/>
+  </g>
+</svg>

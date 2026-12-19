@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenThermalPrint</string>
+
+    <string name="tab_printers">Printers</string>
+    <string name="tab_print">Print</string>
+    <string name="tab_plugins">Plugins</string>
+    <string name="tab_history">History</string>
+
+    <string name="title_settings">Settings</string>
+    <string name="title_languages">Language</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_back">Back</string>
+
+    <string name="language_system_label">System default (%1$s)</string>
+    <string name="language_english_label">English</string>
+
+
+    <string name="print_queue_channel">Print queue</string>
+    <string name="print_queue_channel_desc">Shows progress while a label is being printed.</string>
+    <string name="print_queue_printing">Printing to %1$s</string>
+    <string name="print_queue_preparing">Preparing label…</string>
+    <string name="print_queue_progress">%1$d / %2$d KB</string>
+    <string name="print_queue_done">Printed on %1$s</string>
+    <string name="print_queue_failed">Printing failed on %1$s</string>
+    <string name="print_queue_cancelled">Print cancelled for %1$s</string>
+    <string name="print_queue_action_cancel">Cancel</string>
+    <string name="print_queue_interrupted">Printing was interrupted</string>
+    <string name="share_no_printer">Add a printer first, then share content to print it.</string>
+    <string name="share_queued">Print queued for %1$s</string>
+</resources>

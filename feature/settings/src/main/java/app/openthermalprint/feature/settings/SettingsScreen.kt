@@ -1,0 +1,447 @@
+package app.openthermalprint.feature.settings
+
+import android.os.Build
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import app.openthermalprint.core.designsystem.AccentColor
+import app.openthermalprint.core.designsystem.AccentPicker
+import app.openthermalprint.core.designsystem.AnimationSpeed
+import app.openthermalprint.core.designsystem.LocalMotion
+import app.openthermalprint.core.designsystem.ThemeMode
+import app.openthermalprint.core.haptics.HapticEvent
+import app.openthermalprint.core.haptics.HapticIntensity
+import app.openthermalprint.core.haptics.LocalHaptics
+import app.openthermalprint.core.i18n.tr
+import app.openthermalprint.core.model.BatteryDisplay
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    dynamicColor: Boolean,
+    onDynamicColorChange: (Boolean) -> Unit,
+    accent: AccentColor,
+    onAccentChange: (AccentColor) -> Unit,
+    batteryDisplay: BatteryDisplay,
+    onBatteryDisplayChange: (BatteryDisplay) -> Unit,
+    hapticsIntensity: HapticIntensity,
+    onHapticsIntensityChange: (HapticIntensity) -> Unit,
+    animationSpeed: AnimationSpeed,
+    onAnimationSpeedChange: (AnimationSpeed) -> Unit,
+    languageLabel: String,
+    onOpenLanguages: () -> Unit,
+    onOpenWizard: () -> Unit,
+    appVersion: String,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHaptics.current
+    val darkAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        SettingsSection(
+            icon = Icons.Outlined.Palette,
+            title = tr(R.string.settings_appearance),
+        ) {
+            Text(
+                text = tr(R.string.settings_theme),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                ThemeMode.entries.forEachIndexed { index, mode ->
+                    SegmentedButton(
+                        selected = themeMode == mode,
+                        onClick = {
+                            haptics.perform(HapticEvent.Pick)
+                            onThemeModeChange(mode)
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
+                        icon = {},
+                        label = { Text(tr(mode.labelRes())) },
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr(R.string.settings_dynamic_color),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = tr(R.string.settings_dynamic_color_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = dynamicColor && darkAvailable,
+                    onCheckedChange = {
+                        if (darkAvailable) {
+                            haptics.perform(HapticEvent.Toggle)
+                            onDynamicColorChange(it)
+                        }
+                    },
+                    enabled = darkAvailable,
+                )
+            }
+            Text(
+                text = tr(R.string.settings_accent),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            AccentPicker(
+                selected = accent,
+                onSelect = {
+                    haptics.perform(HapticEvent.Pick)
+                    onAccentChange(it)
+                },
+            )
+            Text(
+                text = tr(R.string.settings_accent_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = tr(R.string.settings_battery_display),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                BatteryDisplay.entries.forEachIndexed { index, display ->
+                    SegmentedButton(
+                        selected = batteryDisplay == display,
+                        onClick = {
+                            haptics.perform(HapticEvent.Pick)
+                            onBatteryDisplayChange(display)
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index, BatteryDisplay.entries.size),
+                        icon = {},
+                        label = { Text(tr(display.labelRes())) },
+                    )
+                }
+            }
+            Text(
+                text = tr(R.string.settings_battery_display_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SettingsSection(
+            icon = Icons.Outlined.Animation,
+            title = tr(R.string.settings_motion),
+        ) {
+            Text(
+                text = tr(R.string.settings_animation),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            val speeds = AnimationSpeed.entries
+            Slider(
+                value = speeds.indexOf(animationSpeed).coerceAtLeast(0).toFloat(),
+                onValueChange = { value ->
+                    val speed = speeds[value.roundToInt().coerceIn(0, speeds.lastIndex)]
+                    if (speed != animationSpeed) {
+                        haptics.perform(HapticEvent.Pick)
+                        onAnimationSpeedChange(speed)
+                    }
+                },
+                valueRange = 0f..speeds.lastIndex.toFloat(),
+                steps = speeds.size - 2,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                speeds.forEach { speed ->
+                    Text(
+                        text = tr(speed.labelRes()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (speed == animationSpeed) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+            Text(
+                text = tr(R.string.settings_animation_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            MotionPreview(speed = animationSpeed)
+        }
+
+        SettingsSection(
+            icon = Icons.Outlined.Translate,
+            title = tr(R.string.settings_language_section),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable {
+                        haptics.perform(HapticEvent.Pick)
+                        onOpenLanguages()
+                    }
+                    .padding(vertical = 4.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr(R.string.settings_language),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = languageLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = tr(R.string.settings_language_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        SettingsSection(
+            icon = Icons.Outlined.Vibration,
+            title = tr(R.string.settings_feedback),
+        ) {
+            Text(
+                text = tr(R.string.settings_haptics_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                HapticIntensity.entries.forEachIndexed { index, intensity ->
+                    SegmentedButton(
+                        selected = hapticsIntensity == intensity,
+                        onClick = {
+                            haptics.perform(HapticEvent.Pick)
+                            onHapticsIntensityChange(intensity)
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index, HapticIntensity.entries.size),
+                        icon = {},
+                        label = { Text(tr(intensity.labelRes())) },
+                    )
+                }
+            }
+        }
+
+        SettingsSection(
+            icon = Icons.Outlined.Info,
+            title = tr(R.string.settings_about),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr(R.string.app_name),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = tr(R.string.settings_tagline),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = tr(R.string.settings_version, appVersion),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    haptics.perform(HapticEvent.Pick)
+                    onOpenWizard()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(tr(R.string.settings_restart_wizard))
+            }
+        }
+    }
+}
+
+/** Looping bar that visibly speeds up or slows down with the chosen animation speed. */
+@Composable
+private fun MotionPreview(speed: AnimationSpeed) {
+    key(speed) {
+        val motion = LocalMotion.current
+        val progress = if (motion.enabled) {
+            val transition = rememberInfiniteTransition(label = "motion-preview")
+            transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(
+                        durationMillis = motion.duration(PREVIEW_DURATION_MS),
+                        easing = LinearEasing,
+                    ),
+                    repeatMode = RepeatMode.Restart,
+                ),
+                label = "preview-progress",
+            )
+        } else {
+            remember { mutableStateOf(1f) }
+        }
+        val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+        val barColor = MaterialTheme.colorScheme.primary
+
+        // Reading the animated value only in the draw phase avoids recomposing every frame.
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp),
+        ) {
+            val radius = CornerRadius(size.height / 2f)
+            drawRoundRect(color = trackColor, cornerRadius = radius)
+            val filled = size.width * progress.value
+            if (filled > 0f) {
+                drawRoundRect(
+                    color = barColor,
+                    size = Size(filled, size.height),
+                    cornerRadius = radius,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    icon: ImageVector,
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 4.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        ElevatedCard(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                content = content,
+            )
+        }
+    }
+}
+
+private const val PREVIEW_DURATION_MS = 1400
+
+private fun ThemeMode.labelRes(): Int = when (this) {
+    ThemeMode.SYSTEM -> R.string.settings_theme_system
+    ThemeMode.LIGHT -> R.string.settings_theme_light
+    ThemeMode.DARK -> R.string.settings_theme_dark
+}
+
+private fun HapticIntensity.labelRes(): Int = when (this) {
+    HapticIntensity.OFF -> R.string.settings_haptics_off
+    HapticIntensity.SUBTLE -> R.string.settings_haptics_subtle
+    HapticIntensity.FULL -> R.string.settings_haptics_full
+}
+
+private fun AnimationSpeed.labelRes(): Int = when (this) {
+    AnimationSpeed.OFF -> R.string.settings_animation_off
+    AnimationSpeed.SLOW -> R.string.settings_animation_slow
+    AnimationSpeed.NORMAL -> R.string.settings_animation_normal
+    AnimationSpeed.FAST -> R.string.settings_animation_fast
+}
+
+private fun BatteryDisplay.labelRes(): Int = when (this) {
+    BatteryDisplay.TEXT -> R.string.settings_battery_text
+    BatteryDisplay.BAR -> R.string.settings_battery_bar
+}
