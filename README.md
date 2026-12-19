@@ -4,6 +4,12 @@
 
 <h1 align="center">OpenThermalPrint</h1>
 
+<p align="center">
+  <a href="https://github.com/OLEGator-Screb/OpenThermalPrint/releases">
+    <img src="https://img.shields.io/badge/Releases-Download%20APK-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Download OpenThermalPrint releases">
+  </a>
+</p>
+
 OpenThermalPrint is an Android app for printing labels, receipts, and images on thermal
 printers. It uses Material 3, supports Bluetooth Classic (SPP), Bluetooth LE, and TCP,
 includes a WYSIWYG label editor, and can be extended with printer protocol packs, APK
