@@ -19,12 +19,15 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import app.openthermalprint.core.data.AvailableUpdate
 import app.openthermalprint.core.data.OpenThermalPrintSettings
 import app.openthermalprint.core.data.PrinterRepository
 import app.openthermalprint.core.data.LANGUAGE_CUSTOM_PREFIX
 import app.openthermalprint.core.data.LANGUAGE_ENGLISH
 import app.openthermalprint.core.data.LANGUAGE_SYSTEM
 import app.openthermalprint.core.data.TranslationRepository
+import app.openthermalprint.core.data.UpdateCheckResult
+import app.openthermalprint.core.data.UpdateChecker
 import app.openthermalprint.core.model.ElementKind
 import app.openthermalprint.core.model.LabelDesign
 import app.openthermalprint.core.model.PrinterConfig
@@ -43,6 +46,7 @@ import app.openthermalprint.core.i18n.ProvideStrings
 import app.openthermalprint.core.i18n.tr
 import app.openthermalprint.data.toUiSettings
 import app.openthermalprint.feature.settings.OnboardingScreen
+import app.openthermalprint.feature.settings.UpdateAvailableDialog
 import app.openthermalprint.ui.OpenThermalPrintRoot
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
@@ -68,6 +72,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var printerRepository: PrinterRepository
+
+    @Inject
+    lateinit var updateChecker: UpdateChecker
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,6 +140,19 @@ class MainActivity : ComponentActivity() {
 
                         HapticsProvider(haptics) {
                             var wizardOverride by rememberSaveable { mutableStateOf(false) }
+                            var launchUpdate by remember { mutableStateOf<AvailableUpdate?>(null) }
+
+                            LaunchedEffect(state.wizardCompleted, state.autoUpdateCheck) {
+                                if (state.wizardCompleted && state.autoUpdateCheck) {
+                                    val result = updateChecker.check()
+                                    if (result is UpdateCheckResult.Available &&
+                                        !updateChecker.isDismissed(result.update.version)
+                                    ) {
+                                        launchUpdate = result.update
+                                    }
+                                }
+                            }
+
                             if (wizardOverride || !state.wizardCompleted) {
                                 OnboardingScreen(
                                     themeMode = state.themeMode,
@@ -151,6 +171,8 @@ class MainActivity : ComponentActivity() {
                                         settings.setHaptics(intensity.name)
                                         haptics.intensity = intensity
                                     },
+                                    autoUpdateCheck = state.autoUpdateCheck,
+                                    onAutoUpdateCheckChange = settings::setAutoUpdateCheck,
                                     onFinished = { wizardOverride = false },
                                 )
                             } else {
@@ -175,7 +197,19 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onLanguageChange = settings::setLanguage,
                                     onBatteryDisplayChange = { settings.setBatteryDisplay(it.name) },
+                                    autoUpdateCheck = state.autoUpdateCheck,
+                                    onAutoUpdateCheckChange = settings::setAutoUpdateCheck,
                                     onOpenWizard = { wizardOverride = true },
+                                )
+                            }
+
+                            launchUpdate?.let { update ->
+                                UpdateAvailableDialog(
+                                    update = update,
+                                    onDismiss = {
+                                        updateChecker.dismiss(update.version)
+                                        launchUpdate = null
+                                    },
                                 )
                             }
                         }

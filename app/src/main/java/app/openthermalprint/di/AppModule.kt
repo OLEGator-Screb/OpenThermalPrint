@@ -10,6 +10,7 @@ import app.openthermalprint.core.data.PrintJobRepository
 import app.openthermalprint.core.data.PrinterRepository
 import app.openthermalprint.core.data.TemplateRepository
 import app.openthermalprint.core.data.TranslationRepository
+import app.openthermalprint.core.data.UpdateChecker
 import app.openthermalprint.core.haptics.AndroidHaptics
 import app.openthermalprint.core.haptics.Haptics
 import app.openthermalprint.core.printing.ApkPluginHost
@@ -38,6 +39,11 @@ object AppModule {
     @Singleton
     fun provideSettings(@ApplicationContext context: Context): OpenThermalPrintSettings =
         OpenThermalPrintSettings(context)
+
+    @Provides
+    @Singleton
+    fun provideUpdateChecker(@ApplicationContext context: Context): UpdateChecker =
+        UpdateChecker(context)
 
     @Provides
     @Singleton

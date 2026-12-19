@@ -16,6 +16,7 @@ data class RawSettings(
     val accent: String = "AMBER",
     val batteryDisplay: String = "TEXT",
     val wizardCompleted: Boolean = false,
+    val autoUpdateCheck: Boolean = true,
 )
 
 const val LANGUAGE_SYSTEM = "system"
@@ -43,6 +44,7 @@ class OpenThermalPrintSettings(context: Context) {
         accent = prefs.getString(KEY_ACCENT, "AMBER") ?: "AMBER",
         batteryDisplay = prefs.getString(KEY_BATTERY_DISPLAY, "TEXT") ?: "TEXT",
         wizardCompleted = prefs.getBoolean(KEY_WIZARD_COMPLETED, false),
+        autoUpdateCheck = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK, true),
     )
 
     fun setTheme(value: String) = update(transform = { it.copy(theme = value) }) {
@@ -80,6 +82,11 @@ class OpenThermalPrintSettings(context: Context) {
             putBoolean(KEY_WIZARD_COMPLETED, value)
         }
 
+    fun setAutoUpdateCheck(enabled: Boolean) =
+        update(transform = { it.copy(autoUpdateCheck = enabled) }) {
+            putBoolean(KEY_AUTO_UPDATE_CHECK, enabled)
+        }
+
     private inline fun update(transform: (RawSettings) -> RawSettings, write: android.content.SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(write).apply()
         _state.update(transform)
@@ -95,6 +102,7 @@ class OpenThermalPrintSettings(context: Context) {
         const val KEY_ACCENT = "accent"
         const val KEY_BATTERY_DISPLAY = "battery_display"
         const val KEY_WIZARD_COMPLETED = "wizard_completed"
+        const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
 
         fun readLanguage(context: Context): String =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

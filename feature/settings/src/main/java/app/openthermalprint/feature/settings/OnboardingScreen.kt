@@ -101,11 +101,13 @@ fun OnboardingScreen(
     onAnimationSpeedChange: (AnimationSpeed) -> Unit,
     hapticIntensity: HapticIntensity,
     onHapticIntensityChange: (HapticIntensity) -> Unit,
+    autoUpdateCheck: Boolean,
+    onAutoUpdateCheckChange: (Boolean) -> Unit,
     onFinished: () -> Unit,
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     var step by remember { mutableIntStateOf(0) }
-    val steps = 4
+    val steps = 5
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -158,7 +160,8 @@ fun OnboardingScreen(
                         accent = accent,
                         onAccentChange = onAccentChange,
                     )
-                    else -> HapticsStep(hapticIntensity, onHapticIntensityChange)
+                    3 -> HapticsStep(hapticIntensity, onHapticIntensityChange)
+                    else -> UpdatesStep(autoUpdateCheck, onAutoUpdateCheckChange)
                 }
             }
 
@@ -461,6 +464,42 @@ private fun HapticsStep(intensity: HapticIntensity, onChange: (HapticIntensity) 
     if (intensity != HapticIntensity.OFF) {
         OutlinedButton(onClick = { haptics.perform(HapticEvent.Success) }) {
             Text(tr(R.string.onboarding_try_haptics))
+        }
+    }
+}
+
+@Composable
+private fun UpdatesStep(autoUpdateCheck: Boolean, onAutoUpdateCheckChange: (Boolean) -> Unit) {
+    val haptics = LocalHaptics.current
+    Text(
+        text = tr(R.string.onboarding_updates_body),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tr(R.string.settings_auto_update),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = tr(R.string.settings_auto_update_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = autoUpdateCheck,
+                onCheckedChange = {
+                    haptics.perform(HapticEvent.Toggle)
+                    onAutoUpdateCheckChange(it)
+                },
+            )
         }
     }
 }

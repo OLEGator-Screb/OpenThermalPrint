@@ -18,6 +18,7 @@ data class UiSettings(
     val accent: AccentColor = AccentColor.AMBER,
     val batteryDisplay: BatteryDisplay = BatteryDisplay.TEXT,
     val wizardCompleted: Boolean = false,
+    val autoUpdateCheck: Boolean = true,
 )
 
 fun RawSettings.toUiSettings(): UiSettings = UiSettings(
@@ -30,4 +31,5 @@ fun RawSettings.toUiSettings(): UiSettings = UiSettings(
     batteryDisplay = BatteryDisplay.entries.firstOrNull { it.name == batteryDisplay }
         ?: BatteryDisplay.TEXT,
     wizardCompleted = wizardCompleted,
+    autoUpdateCheck = autoUpdateCheck,
 )

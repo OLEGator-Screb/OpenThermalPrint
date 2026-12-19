@@ -35,8 +35,11 @@ import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -59,7 +62,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import app.openthermalprint.core.designsystem.AccentColor
 import app.openthermalprint.core.designsystem.AccentPicker
@@ -91,10 +97,15 @@ fun SettingsScreen(
     onOpenLanguages: () -> Unit,
     onOpenWizard: () -> Unit,
     appVersion: String,
+    autoUpdateCheck: Boolean,
+    onAutoUpdateCheckChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    updateViewModel: UpdateViewModel = hiltViewModel(),
 ) {
     val haptics = LocalHaptics.current
     val darkAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val context = LocalContext.current
+    val updateState by updateViewModel.state.collectAsStateWithLifecycle()
 
     Column(
         modifier = modifier
@@ -296,6 +307,81 @@ fun SettingsScreen(
                         label = { Text(tr(intensity.labelRes())) },
                     )
                 }
+            }
+        }
+
+        SettingsSection(
+            icon = Icons.Outlined.Update,
+            title = tr(R.string.settings_updates),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr(R.string.settings_auto_update),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = tr(R.string.settings_auto_update_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = autoUpdateCheck,
+                    onCheckedChange = {
+                        haptics.perform(HapticEvent.Toggle)
+                        onAutoUpdateCheckChange(it)
+                    },
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    haptics.perform(HapticEvent.Pick)
+                    updateViewModel.checkNow()
+                },
+                enabled = updateState !is UpdateUiState.Checking,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (updateState is UpdateUiState.Checking) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr(R.string.settings_checking_updates))
+                } else {
+                    Text(tr(R.string.settings_check_updates))
+                }
+            }
+            when (val current = updateState) {
+                is UpdateUiState.Available -> {
+                    Text(
+                        text = tr(R.string.settings_update_available, current.update.version),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Button(
+                        onClick = {
+                            haptics.perform(HapticEvent.Pick)
+                            openReleaseUrl(context, current.update.downloadUrl)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(tr(R.string.settings_update_download))
+                    }
+                }
+                UpdateUiState.UpToDate -> Text(
+                    text = tr(R.string.settings_update_up_to_date),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                UpdateUiState.Failed -> Text(
+                    text = tr(R.string.settings_update_check_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                UpdateUiState.Idle, UpdateUiState.Checking -> Unit
             }
         }
 

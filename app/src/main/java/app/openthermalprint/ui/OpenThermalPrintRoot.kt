@@ -76,6 +76,8 @@ fun OpenThermalPrintRoot(
     onHapticsIntensityChange: (HapticIntensity) -> Unit,
     onLanguageChange: (String) -> Unit,
     onBatteryDisplayChange: (BatteryDisplay) -> Unit,
+    autoUpdateCheck: Boolean,
+    onAutoUpdateCheckChange: (Boolean) -> Unit,
     onOpenWizard: () -> Unit,
 ) {
     val navController = rememberNavController()
@@ -244,6 +246,8 @@ fun OpenThermalPrintRoot(
                     },
                     onOpenWizard = onOpenWizard,
                     appVersion = BuildConfig.VERSION_NAME,
+                    autoUpdateCheck = autoUpdateCheck,
+                    onAutoUpdateCheckChange = onAutoUpdateCheckChange,
                 )
             }
             composable<LanguagesRoute> {

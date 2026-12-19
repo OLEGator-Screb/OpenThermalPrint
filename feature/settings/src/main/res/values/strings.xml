@@ -26,6 +26,18 @@
     <string name="settings_about">About</string>
     <string name="settings_tagline">Thermal printing, minus the ink.</string>
     <string name="settings_version">v%1$s</string>
+    <string name="settings_updates">Updates</string>
+    <string name="settings_auto_update">Automatic update checks</string>
+    <string name="settings_auto_update_summary">Look at GitHub Releases once a day for a newer version. Nothing is downloaded without your confirmation.</string>
+    <string name="settings_check_updates">Check now</string>
+    <string name="settings_checking_updates">Checking…</string>
+    <string name="settings_update_available">Version %1$s is available</string>
+    <string name="settings_update_up_to_date">You are on the latest version</string>
+    <string name="settings_update_check_failed">Could not check for updates</string>
+    <string name="settings_update_download">Download</string>
+    <string name="settings_update_later">Later</string>
+    <string name="settings_update_dialog_title">Update available</string>
+    <string name="settings_update_dialog_body">OpenThermalPrint %1$s is available on GitHub. Open the release page to download it?</string>
 
     <string name="languages_intro">Translations are plain JSON files that map OpenThermalPrint text keys to your language. Copy the template, fill in the values and install the file back.</string>
     <string name="languages_system">System default</string>
@@ -63,6 +75,7 @@
     <string name="onboarding_animation_body">Choose how lively transitions feel. Off makes every switch instant.</string>
     <string name="onboarding_color_body">Pick a theme and an accent color. Dynamic color follows your wallpaper on Android 12+.</string>
     <string name="onboarding_haptics_body">Choose how strong the vibration feedback should be.</string>
+    <string name="onboarding_updates_body">Allow OpenThermalPrint to look for new versions on GitHub Releases once a day. The app only checks; you decide when to download and install.</string>
     <string name="onboarding_try_haptics">Try it</string>
     <string name="onboarding_back">Back</string>
     <string name="onboarding_next">Next</string>
