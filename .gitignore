@@ -10,6 +10,11 @@ __pycache__/
 *.aab
 *.keystore
 *.jks
+*.p12
+*.pfx
+keystore.properties
+signing.properties
+release-signing.env
 *.hprof
 .DS_Store
 Thumbs.db
