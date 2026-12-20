@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import app.openthermalprint.MainActivity
 import app.openthermalprint.R
 import app.openthermalprint.core.data.PrintJobRepository
+import app.openthermalprint.core.logging.AppLog
 import app.openthermalprint.core.model.PrintJob
 import app.openthermalprint.core.model.PrintJobStatus
 import app.openthermalprint.core.printing.PrintEngine
@@ -106,6 +107,12 @@ class PrintService : Service() {
 
     private suspend fun runJob(job: PrintJob) {
         val content = job.content.toPrintContent()
+        AppLog.i(
+            "PrintService",
+            "job start id=${job.id} printer=\"${job.printer.name}\" driver=${job.printer.driverId} " +
+                "transport=${job.printer.transport} address=${job.printer.address} " +
+                "content=${content::class.simpleName}",
+        )
         startForegroundCompat(job, 0, 0)
         try {
             jobs.markRunning(job.id, PrintJobStatus.RENDERING)
@@ -130,16 +137,20 @@ class PrintService : Service() {
             // If it was cancelled while sending, respect that.
             val current = jobs.jobs.value.firstOrNull { it.id == job.id }
             if (current?.status == PrintJobStatus.CANCELLED) {
+                AppLog.w("PrintService", "job cancelled id=${job.id} after sending")
                 notifyResult(job, done = false, cancelled = true)
             } else {
                 jobs.markDone(job.id)
+                AppLog.i("PrintService", "job done id=${job.id} printer=\"${job.printer.name}\"")
                 notifyResult(job, done = true)
             }
         } catch (e: Exception) {
             val current = jobs.jobs.value.firstOrNull { it.id == job.id }
             if (current?.status == PrintJobStatus.CANCELLED) {
+                AppLog.w("PrintService", "job cancelled id=${job.id}", e)
                 notifyResult(job, done = false, cancelled = true)
             } else {
+                AppLog.e("PrintService", "job failed id=${job.id} printer=\"${job.printer.name}\"", e)
                 jobs.markFailed(job.id, e.message ?: e::class.simpleName.orEmpty())
                 notifyResult(job, done = false)
             }

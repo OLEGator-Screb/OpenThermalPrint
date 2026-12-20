@@ -33,6 +33,7 @@ dependencies {
     implementation(project(":core:haptics"))
     implementation(project(":core:i18n"))
     implementation(project(":core:data"))
+    implementation(project(":core:logging"))
     implementation(project(":core:printing"))
 
     implementation(libs.androidx.core.ktx)

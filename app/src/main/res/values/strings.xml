@@ -5,10 +5,12 @@
     <string name="tab_printers">Printers</string>
     <string name="tab_print">Print</string>
     <string name="tab_plugins">Plugins</string>
+    <string name="tab_labels">Labels</string>
     <string name="tab_history">History</string>
 
     <string name="title_settings">Settings</string>
     <string name="title_languages">Language</string>
+    <string name="title_plugin_catalog">Plugin catalog</string>
     <string name="cd_settings">Settings</string>
     <string name="cd_back">Back</string>
 

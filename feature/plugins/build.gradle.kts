@@ -30,6 +30,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:common"))
     implementation(project(":core:data"))
+    implementation(project(":core:logging"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:haptics"))
     implementation(project(":core:i18n"))

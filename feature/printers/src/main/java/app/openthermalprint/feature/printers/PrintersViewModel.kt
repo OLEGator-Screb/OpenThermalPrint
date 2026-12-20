@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.openthermalprint.core.data.InkPluginRepository
 import app.openthermalprint.core.data.PrinterRepository
 import app.openthermalprint.core.haptics.HapticEvent
+import app.openthermalprint.core.logging.AppLog
 import app.openthermalprint.core.haptics.Haptics
 import app.openthermalprint.core.i18n.UiText
 import app.openthermalprint.core.model.Align
@@ -14,6 +15,7 @@ import app.openthermalprint.core.model.LabelSize
 import app.openthermalprint.core.model.PrinterConfig
 import app.openthermalprint.core.model.PrinterManufacturer
 import app.openthermalprint.core.model.PrinterModel
+import app.openthermalprint.core.model.PrinterModels
 import app.openthermalprint.core.model.TransportType
 import app.openthermalprint.core.printing.ApkPluginHost
 import app.openthermalprint.core.printing.BluetoothScanner
@@ -97,6 +99,11 @@ class PrintersViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
+        refreshPlugins()
+    }
+
+    /** Re-scans installed APK plugins; enabled ones become selectable models immediately. */
+    fun refreshPlugins() {
         viewModelScope.launch { runCatching { apkHost.refresh() } }
     }
 
@@ -118,7 +125,9 @@ class PrintersViewModel @Inject constructor(
         }
         scanJob = viewModelScope.launch {
             _ui.update { it.copy(scanning = true, discovered = emptyList()) }
+            AppLog.i("Printers", "Bluetooth scan start")
             val paired = prioritizeDiscoveredPrinters(scanner.pairedDevices())
+            AppLog.i("Printers", "paired devices=${paired.size}: ${paired.joinToString { "${it.displayName}/${it.address}" }}")
             _ui.update { it.copy(discovered = paired) }
             val found = mutableListOf<DiscoveredPrinter>()
             try {
@@ -126,18 +135,26 @@ class PrintersViewModel @Inject constructor(
                     scanner.scanBle().collect { printer ->
                         if (found.none { it.address.equals(printer.address, ignoreCase = true) }) {
                             found += printer
+                            AppLog.i(
+                                "Printers",
+                                "BLE found name=\"${printer.displayName}\" address=${printer.address} " +
+                                    "detectedDriver=${PrinterModels.detect(printer.displayName)?.driverId ?: "none"}",
+                            )
                             val merged = prioritizeDiscoveredPrinters(paired + found)
                             _ui.update { it.copy(discovered = merged) }
                         }
                     }
                 }
             } catch (e: IOException) {
+                AppLog.e("Printers", "Bluetooth scan failed", e)
                 _messages.trySend(UiText.res(R.string.printers_scan_failed, e.message.orEmpty()))
-            } catch (_: SecurityException) {
+            } catch (e: SecurityException) {
+                AppLog.e("Printers", "Bluetooth scan permission denied", e)
                 _messages.trySend(UiText.res(R.string.printers_permission_denied))
             } finally {
                 _ui.update { it.copy(scanning = false) }
             }
+            AppLog.i("Printers", "Bluetooth scan finished, found=${_ui.value.discovered.size}")
             if (_ui.value.discovered.isEmpty()) {
                 _messages.trySend(UiText.res(R.string.printers_none_found))
             }
@@ -175,6 +192,13 @@ class PrintersViewModel @Inject constructor(
             _messages.trySend(UiText.res(R.string.printers_duplicate))
             return false
         }
+        AppLog.i(
+            "Printers",
+            "add printer name=\"$cleanName\" address=$cleanAddress transport=$transport " +
+                "driver=$driverId paperWidthDots=${Drivers.paperWidthDots(driverId)} " +
+                "label=${labelSize.widthMm}x${labelSize.heightMm}mm port=$port " +
+                "maxLabel=${labelMaxWidthMm}x${labelMaxHeightMm}mm",
+        )
         printerRepository.add(
             name = cleanName,
             driverId = driverId,
@@ -194,6 +218,13 @@ class PrintersViewModel @Inject constructor(
     }
 
     fun updatePrinter(printer: PrinterConfig) {
+        AppLog.i(
+            "Printers",
+            "update printer id=${printer.id} name=\"${printer.name}\" driver=${printer.driverId} " +
+                "transport=${printer.transport} address=${printer.address} port=${printer.port} " +
+                "label=${printer.labelSize.widthMm}x${printer.labelSize.heightMm}mm " +
+                "offsets=${printer.offsetXMm},${printer.offsetYMm}mm",
+        )
         printerRepository.update(printer)
         haptics.perform(HapticEvent.Success)
         _messages.trySend(UiText.res(R.string.printers_settings_saved))
@@ -211,10 +242,26 @@ class PrintersViewModel @Inject constructor(
                     statusError = null,
                 )
             }
+            AppLog.i("Printers", "status query start id=${printer.id} driver=${printer.driverId}")
             val result = runCatching {
                 withContext(Dispatchers.IO) { statusReader.read(printer) }
             }
             val readStatus = result.getOrNull()
+            if (readStatus == null) {
+                AppLog.w(
+                    "Printers",
+                    "status query failed id=${printer.id} driver=${printer.driverId}: " +
+                        (result.exceptionOrNull()?.message ?: "no status"),
+                    result.exceptionOrNull(),
+                )
+            } else {
+                AppLog.i(
+                    "Printers",
+                    "status query ok id=${printer.id} battery=${readStatus.batteryPercent} " +
+                        "firmware=${readStatus.firmwareVersion} paper=${readStatus.paperOk} " +
+                        "raw=${readStatus.rawHex.take(120)}",
+                )
+            }
             if (readStatus?.batteryPercent != null) {
                 val current = printerRepository.printers.value.firstOrNull { it.id == printer.id } ?: printer
                 printerRepository.update(current.copy(batteryPercent = readStatus.batteryPercent))
@@ -261,11 +308,17 @@ class PrintersViewModel @Inject constructor(
     }
 
     fun removePrinter(printer: PrinterConfig) {
+        AppLog.i("Printers", "remove printer id=${printer.id} name=\"${printer.name}\"")
         printerRepository.remove(printer.id)
         haptics.perform(HapticEvent.Warning)
     }
 
     fun testPrint(printer: PrinterConfig) {
+        AppLog.i(
+            "Printers",
+            "test print requested id=${printer.id} driver=${printer.driverId} " +
+                "transport=${printer.transport}",
+        )
         dispatcher.submit(printer, PrintContent.TestLabel(printer.name))
         haptics.perform(HapticEvent.Confirm)
         _messages.trySend(UiText.res(R.string.printers_test_queued, printer.name))

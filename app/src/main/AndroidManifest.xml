@@ -7,6 +7,8 @@
 
     <!-- Google Fonts downloads. Printing and label editing work fully offline. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <!-- Bluetooth for M1: Phomemo M220 (SPP/BLE) and Niimbot (BLE).
          Code plugins run in their own APKs. -->
@@ -70,6 +72,17 @@
             android:name=".print.PrintService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|dataSync" />
+
+        <!-- Shares the diagnostic log as a text attachment without exposing app storage. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.logprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

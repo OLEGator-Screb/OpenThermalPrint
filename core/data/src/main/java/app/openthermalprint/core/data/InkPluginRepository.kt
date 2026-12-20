@@ -61,10 +61,47 @@ class InkPluginRepository(context: Context) {
             }
             out.toByteArray()
         } ?: error("Cannot open the selected file")
-        parse(bytes)
-    }.onSuccess { pack ->
+        installParsed(bytes)
+    }
+
+    /**
+     * Installs a pack from raw ZIP bytes (used by the plugin catalog after SHA-256 verification).
+     * When [expectedManifestId] / [expectedVersion] are set the archive must match the catalog
+     * entry before anything is persisted.
+     */
+    fun installBytes(
+        bytes: ByteArray,
+        expectedManifestId: String? = null,
+        expectedVersion: String? = null,
+    ): Result<InkPluginPack> = runCatching {
+        installParsed(
+            bytes = bytes,
+            expectedManifestId = expectedManifestId,
+            expectedVersion = expectedVersion,
+        )
+    }
+
+    private fun installParsed(
+        bytes: ByteArray,
+        expectedManifestId: String? = null,
+        expectedVersion: String? = null,
+    ): InkPluginPack {
+        require(bytes.size <= MAX_ARCHIVE_BYTES) { "Plugin pack is too large (max 2 MB)" }
+        val pack = parse(bytes)
+        if (expectedManifestId != null) {
+            require(pack.manifest.id == expectedManifestId) {
+                "Pack id '${pack.manifest.id}' does not match catalog id '$expectedManifestId'"
+            }
+        }
+        if (expectedVersion != null) {
+            require(pack.manifest.version == expectedVersion) {
+                "Pack version '${pack.manifest.version}' does not match catalog version " +
+                    "'$expectedVersion'"
+            }
+        }
         val next = listOf(pack) + _packs.value.filterNot { it.manifest.id == pack.manifest.id }
         persist(next)
+        return pack
     }
 
     fun setEnabled(id: String, enabled: Boolean) {

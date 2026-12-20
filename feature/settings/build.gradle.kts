@@ -34,6 +34,7 @@ dependencies {
     implementation(project(":core:i18n"))
     implementation(project(":core:data"))
     implementation(project(":core:printing"))
+    implementation(project(":core:logging"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

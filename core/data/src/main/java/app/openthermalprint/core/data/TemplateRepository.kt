@@ -72,7 +72,41 @@ class TemplateRepository(
         val text = appContext.contentResolver.openInputStream(uri)
             ?.use { it.readBytes().decodeToString() }
             ?: error("Cannot open the selected file")
+        importTemplateText(text, fallbackName = fileName(uri), folderId = folderId)
+    }
+
+    /**
+     * Imports template JSON (used by the label catalog after SHA-256 verification) through the
+     * same validation and asset extraction as a picked file.
+     */
+    fun importTemplateJson(text: String, folderId: String = ""): Result<CustomTemplate> = runCatching {
+        importTemplateText(text, fallbackName = null, folderId = folderId)
+    }
+
+    /**
+     * Parses template JSON into its design without saving a template. Embedded image/font
+     * assets are extracted the same way as for [importTemplateJson], so the returned blocks
+     * can be added directly to the editor.
+     */
+    fun parseTemplateDesign(text: String): Result<LabelDesign> = runCatching {
         val pack = json.decodeFromString(TemplatePack.serializer(), text)
+        val design = resolvePack(pack)
+        require(design.elements.isNotEmpty()) { "Template has no supported blocks" }
+        design
+    }
+
+    private fun importTemplateText(
+        text: String,
+        fallbackName: String?,
+        folderId: String,
+    ): CustomTemplate {
+        val pack = json.decodeFromString(TemplatePack.serializer(), text)
+        val design = resolvePack(pack)
+        val name = pack.name.trim().ifBlank { fallbackName ?: DEFAULT_NAME }
+        return save(name, design, folderId)
+    }
+
+    private fun resolvePack(pack: TemplatePack): LabelDesign {
         val assets = pack.assets.associateBy { it.id }
         val resolvedImages = mutableMapOf<String, File?>()
         val resolvedFonts = mutableMapOf<String, InstalledFont?>()
@@ -113,8 +147,7 @@ class TemplateRepository(
             }
             val design = LabelDesign(elements)
             require(design.elements.isNotEmpty()) { "Template has no supported blocks" }
-            val name = pack.name.trim().ifBlank { fileName(uri) ?: DEFAULT_NAME }
-            save(name, design, folderId)
+            return design
         } catch (error: Throwable) {
             createdFiles.forEach { file -> runCatching { file.delete() } }
             createdFontIds.forEach { id -> runCatching { fontRepository.removeFont(id) } }

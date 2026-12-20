@@ -1,16 +1,17 @@
 package app.openthermalprint.feature.plugins
 
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openthermalprint.core.data.InkPluginRepository
-import app.openthermalprint.core.data.PluginRepository
 import app.openthermalprint.core.model.ApkPluginInfo
 import app.openthermalprint.core.model.InkPluginPack
 import app.openthermalprint.core.printing.ApkPluginHost
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,37 +20,27 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class PluginsUiState(
-    val packs: List<InkPluginPack> = emptyList(),
-    val apkPlugins: List<ApkPluginInfo> = emptyList(),
     val scanning: Boolean = false,
     val message: String? = null,
 )
 
+/** Manages already installed plugins: ZIP protocol packs and APK plugins. */
 @HiltViewModel
 class PluginsViewModel @Inject constructor(
-    private val pluginRepository: PluginRepository,
     private val inkRepository: InkPluginRepository,
     private val apkHost: ApkPluginHost,
 ) : ViewModel() {
 
-    val enabled: StateFlow<Set<String>> = pluginRepository.enabled
-    val settings: StateFlow<Map<String, String>> = pluginRepository.settings
     val packs: StateFlow<List<InkPluginPack>> = inkRepository.packs
     val apkPlugins: StateFlow<List<ApkPluginInfo>> = apkHost.plugins
 
     private val _ui = MutableStateFlow(PluginsUiState())
     val ui: StateFlow<PluginsUiState> = _ui.asStateFlow()
 
+    private var refreshJob: Job? = null
+
     init {
         refreshApkPlugins()
-    }
-
-    fun setEnabled(id: String, on: Boolean) {
-        pluginRepository.setEnabled(id, on)
-    }
-
-    fun setSetting(id: String, value: String) {
-        pluginRepository.setSetting(id, value)
     }
 
     fun importInkPlugin(uri: Uri) {
@@ -73,11 +64,13 @@ class PluginsViewModel @Inject constructor(
     }
 
     fun refreshApkPlugins() {
-        if (_ui.value.scanning) return
-        viewModelScope.launch {
+        // Always run the newest request: a package-removed broadcast or the uninstaller
+        // result may arrive while an earlier scan is still binding plugin services.
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             _ui.update { it.copy(scanning = true) }
-            val found = runCatching { apkHost.refresh() }.getOrDefault(emptyList())
-            _ui.update { it.copy(scanning = false, apkPlugins = found) }
+            runCatching { apkHost.refresh() }
+            _ui.update { it.copy(scanning = false) }
         }
     }
 
@@ -85,7 +78,17 @@ class PluginsViewModel @Inject constructor(
         apkHost.setEnabled(packageName, enabled)
     }
 
+    /**
+     * Opens Android's system uninstaller for the plugin APK. The system confirmation dialog
+     * handles the deletion; the package-removed broadcast refreshes the list afterwards.
+     */
+    @Suppress("DEPRECATION")
+    fun uninstallApkIntent(packageName: String): Intent =
+        Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:$packageName"))
+            .putExtra(Intent.EXTRA_RETURN_RESULT, true)
+
     fun setMessage(message: String?) {
         _ui.update { it.copy(message = message) }
     }
+
 }

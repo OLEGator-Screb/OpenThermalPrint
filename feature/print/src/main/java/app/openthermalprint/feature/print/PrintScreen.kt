@@ -69,8 +69,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.openthermalprint.core.data.PluginIds
-import app.openthermalprint.core.data.PluginSettingIds
 import app.openthermalprint.core.data.PluginSettingsCatalog
 import app.openthermalprint.core.designsystem.BatteryIndicator
 import app.openthermalprint.core.designsystem.EmptyState
@@ -113,11 +111,9 @@ fun PrintScreen(
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     val enabledPlugins by viewModel.enabledPlugins.collectAsStateWithLifecycle()
     val pluginSettings by viewModel.pluginSettings.collectAsStateWithLifecycle()
-    val templatePackEnabled = PluginIds.TEMPLATE_PACK in enabledPlugins
     val pluginSettingDefinitions = remember(enabledPlugins) {
         PluginSettingsCatalog.forEnabledPlugins(enabledPlugins)
     }
-    val showBuiltInTemplates = (pluginSettings[PluginSettingIds.TEMPLATES_SHOW_BUILTIN] ?: "true") != "false"
     val state by viewModel.ui.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -435,7 +431,6 @@ fun PrintScreen(
                         onPickFont = { showFontPicker = true },
                         onPosition = { target -> viewModel.moveElementTo(selected.id, target) },
                         onStepMove = { dx, dy -> viewModel.moveElement(selected.id, dx, dy) },
-                        onRotate = { viewModel.rotateElement(selected.id) },
                         onRotationChange = { viewModel.setRotation(selected.id, it) },
                         onCrop = { cropElementId = selected.id },
                         onFit = { viewModel.fitElementToText(selected.id) },
@@ -531,7 +526,7 @@ fun PrintScreen(
             savedLabels = savedLabels,
             customTemplates = customTemplates,
             folders = folders,
-            showBuiltIn = templatePackEnabled && showBuiltInTemplates,
+            showBuiltIn = true,
             canSaveCurrent = state.design.elements.isNotEmpty(),
             onOpenLabel = {
                 viewModel.openLabel(it)

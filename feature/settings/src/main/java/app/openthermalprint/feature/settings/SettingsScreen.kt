@@ -1,6 +1,9 @@
 package app.openthermalprint.feature.settings
 
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -22,40 +25,54 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +84,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
+import app.openthermalprint.core.data.CatalogFormat
+import app.openthermalprint.core.data.CatalogLinks
 import app.openthermalprint.core.designsystem.AccentColor
 import app.openthermalprint.core.designsystem.AccentPicker
 import app.openthermalprint.core.designsystem.AnimationSpeed
@@ -76,6 +95,8 @@ import app.openthermalprint.core.haptics.HapticEvent
 import app.openthermalprint.core.haptics.HapticIntensity
 import app.openthermalprint.core.haptics.LocalHaptics
 import app.openthermalprint.core.i18n.tr
+import app.openthermalprint.core.logging.AppLog
+import app.openthermalprint.core.logging.LogExporter
 import app.openthermalprint.core.model.BatteryDisplay
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -101,11 +122,78 @@ fun SettingsScreen(
     onAutoUpdateCheckChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     updateViewModel: UpdateViewModel = hiltViewModel(),
+    catalogSourcesViewModel: CatalogSourcesViewModel = hiltViewModel(),
 ) {
     val haptics = LocalHaptics.current
     val darkAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val context = LocalContext.current
     val updateState by updateViewModel.state.collectAsStateWithLifecycle()
+    val catalogUrls by catalogSourcesViewModel.urls.collectAsStateWithLifecycle()
+    var pluginsUrls by rememberSaveable(
+        catalogUrls.pluginsBaseUrls,
+        stateSaver = stringListStateSaver,
+    ) {
+        mutableStateOf(catalogUrls.pluginsBaseUrls)
+    }
+    var labelsUrls by rememberSaveable(
+        catalogUrls.labelsBaseUrls,
+        stateSaver = stringListStateSaver,
+    ) {
+        mutableStateOf(catalogUrls.labelsBaseUrls)
+    }
+    var newPluginsUrl by rememberSaveable { mutableStateOf("") }
+    var newLabelsUrl by rememberSaveable { mutableStateOf("") }
+    var catalogError by remember { mutableStateOf<String?>(null) }
+
+    var showLog by remember { mutableStateOf(false) }
+    var logText by remember { mutableStateOf("") }
+    val logsEmptyText = tr(R.string.settings_logs_empty)
+    val logsSavedText = tr(R.string.settings_logs_saved)
+    val logsSaveFailedTemplate = tr(R.string.settings_logs_save_failed, "__ERROR__")
+    val logsShareFailedTemplate = tr(R.string.settings_logs_share_failed, "__ERROR__")
+    val catalogSavedText = tr(R.string.settings_catalog_saved)
+    val catalogInvalidText = tr(R.string.settings_catalog_url_invalid)
+    val catalogDuplicateText = tr(R.string.settings_catalog_source_duplicate)
+
+    fun addCatalogSource(
+        current: List<String>,
+        candidate: String,
+        onAdd: (List<String>) -> Unit,
+    ): Boolean {
+        val trimmed = candidate.trim()
+        if (!CatalogFormat.isValidBaseUrl(trimmed)) {
+            catalogError = catalogInvalidText
+            return false
+        }
+        val normalized = CatalogFormat.normalizeBaseUrl(trimmed)
+        if (current.any { it.trimEnd('/').equals(normalized.trimEnd('/'), ignoreCase = true) }) {
+            catalogError = catalogDuplicateText
+            return false
+        }
+        onAdd(current + normalized)
+        catalogError = null
+        return true
+    }
+
+    val saveLogsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(LogExporter.MIME_TYPE),
+    ) { uri ->
+        if (uri != null) {
+            runCatching { LogExporter.writeReportTo(context, uri) }
+                .onSuccess {
+                    AppLog.i("Settings", "Diagnostic log saved by user")
+                    Toast.makeText(context, logsSavedText, Toast.LENGTH_SHORT).show()
+                }
+                .onFailure { error ->
+                    AppLog.e("Settings", "Diagnostic log save failed", error)
+                    Toast.makeText(
+                        context,
+                        logsSaveFailedTemplate.replace("__ERROR__", error.message.orEmpty()),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -386,6 +474,247 @@ fun SettingsScreen(
         }
 
         SettingsSection(
+            icon = Icons.Outlined.Cloud,
+            title = tr(R.string.settings_catalog_sources),
+        ) {
+            Text(
+                text = tr(R.string.settings_catalog_sources_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = tr(R.string.settings_catalog_plugins_sources_title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            if (pluginsUrls.isEmpty()) {
+                Text(
+                    text = tr(R.string.settings_catalog_sources_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            pluginsUrls.forEachIndexed { index, url ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { updated ->
+                            pluginsUrls = pluginsUrls.toMutableList().also { it[index] = updated }
+                            catalogError = null
+                        },
+                        label = { Text(tr(R.string.settings_catalog_source_number, index + 1)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = {
+                        haptics.perform(HapticEvent.Warning)
+                        pluginsUrls = pluginsUrls.filterIndexed { i, _ -> i != index }
+                        catalogError = null
+                    }) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = tr(R.string.settings_catalog_source_remove),
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = newPluginsUrl,
+                onValueChange = {
+                    newPluginsUrl = it
+                    catalogError = null
+                },
+                label = { Text(tr(R.string.settings_catalog_new_plugins_url)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextButton(
+                onClick = {
+                    haptics.perform(HapticEvent.Pick)
+                    if (addCatalogSource(pluginsUrls, newPluginsUrl) { updated ->
+                            pluginsUrls = updated
+                            newPluginsUrl = ""
+                        }
+                    ) {
+                        catalogError = null
+                    }
+                },
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(tr(R.string.settings_catalog_source_add))
+            }
+            Text(
+                text = tr(R.string.settings_catalog_labels_sources_title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            if (labelsUrls.isEmpty()) {
+                Text(
+                    text = tr(R.string.settings_catalog_sources_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            labelsUrls.forEachIndexed { index, url ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { updated ->
+                            labelsUrls = labelsUrls.toMutableList().also { it[index] = updated }
+                            catalogError = null
+                        },
+                        label = { Text(tr(R.string.settings_catalog_source_number, index + 1)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = {
+                        haptics.perform(HapticEvent.Warning)
+                        labelsUrls = labelsUrls.filterIndexed { i, _ -> i != index }
+                        catalogError = null
+                    }) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = tr(R.string.settings_catalog_source_remove),
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = newLabelsUrl,
+                onValueChange = {
+                    newLabelsUrl = it
+                    catalogError = null
+                },
+                label = { Text(tr(R.string.settings_catalog_new_labels_url)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextButton(
+                onClick = {
+                    haptics.perform(HapticEvent.Pick)
+                    if (addCatalogSource(labelsUrls, newLabelsUrl) { updated ->
+                            labelsUrls = updated
+                            newLabelsUrl = ""
+                        }
+                    ) {
+                        catalogError = null
+                    }
+                },
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(tr(R.string.settings_catalog_source_add))
+            }
+            if (catalogError != null) {
+                Text(
+                    text = catalogError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            TextButton(
+                onClick = {
+                    haptics.perform(HapticEvent.Pick)
+                    pluginsUrls = listOf(CatalogLinks.DEFAULT_PLUGINS_REPOSITORY_URL)
+                    labelsUrls = listOf(CatalogLinks.DEFAULT_LABELS_REPOSITORY_URL)
+                    newPluginsUrl = ""
+                    newLabelsUrl = ""
+                    catalogError = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(tr(R.string.settings_catalog_reset_defaults))
+            }
+            Button(
+                onClick = {
+                    haptics.perform(HapticEvent.Pick)
+                    if (catalogSourcesViewModel.save(pluginsUrls, labelsUrls)) {
+                        catalogError = null
+                        Toast.makeText(
+                            context,
+                            catalogSavedText,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        catalogError = catalogInvalidText
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(tr(R.string.settings_catalog_save))
+            }
+        }
+
+        SettingsSection(
+            icon = Icons.Outlined.BugReport,
+            title = tr(R.string.settings_diagnostics),
+        ) {
+            Text(
+                text = tr(R.string.settings_diagnostics_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = {
+                    haptics.perform(HapticEvent.Pick)
+                    AppLog.i("Settings", "Diagnostic log share requested")
+                    runCatching { context.startActivity(LogExporter.createShareIntent(context)) }
+                        .onFailure { error ->
+                            AppLog.e("Settings", "Diagnostic log share failed", error)
+                            Toast.makeText(
+                                context,
+                                logsShareFailedTemplate.replace("__ERROR__", error.message.orEmpty()),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Share,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(tr(R.string.settings_logs_share))
+            }
+            OutlinedButton(
+                onClick = {
+                    haptics.perform(HapticEvent.Pick)
+                    saveLogsLauncher.launch(LogExporter.exportFileName())
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(tr(R.string.settings_logs_save))
+            }
+            TextButton(
+                onClick = {
+                    haptics.perform(HapticEvent.Pick)
+                    logText = AppLog.readTail(300).joinToString("\n").ifBlank { logsEmptyText }
+                    showLog = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(tr(R.string.settings_logs_view))
+            }
+        }
+
+        SettingsSection(
             icon = Icons.Outlined.Info,
             title = tr(R.string.settings_about),
         ) {
@@ -417,6 +746,34 @@ fun SettingsScreen(
                 Text(tr(R.string.settings_restart_wizard))
             }
         }
+    }
+
+    if (showLog) {
+        AlertDialog(
+            onDismissRequest = { showLog = false },
+            title = { Text(tr(R.string.settings_logs_dialog_title)) },
+            text = {
+                SelectionContainer {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            text = logText,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLog = false }) {
+                    Text(tr(R.string.languages_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -505,6 +862,11 @@ private fun SettingsSection(
         }
     }
 }
+
+private val stringListStateSaver = listSaver<List<String>, String>(
+    save = { it },
+    restore = { it },
+)
 
 private const val PREVIEW_DURATION_MS = 1400
 

@@ -512,13 +512,6 @@ data class CustomTemplate(
     val folderId: String = "",
 )
 
-/** Built-in plugin kinds managed on the Plugins tab. */
-@Serializable
-enum class PluginKind {
-    /** Label templates and user template import/export. */
-    TEMPLATE_PACK,
-}
-
 /** Enable/disable state of one plugin. */
 @Serializable
 data class PluginState(

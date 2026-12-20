@@ -6,6 +6,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openthermalprint.core.data.CatalogFormat
+import app.openthermalprint.core.data.CatalogRepository
+import app.openthermalprint.core.data.EditorInsertBridge
+import app.openthermalprint.core.data.EditorInsertRequest
 import app.openthermalprint.core.data.FontRepository
 import app.openthermalprint.core.data.GoogleFontSpec
 import app.openthermalprint.core.data.LabelRepository
@@ -15,6 +19,7 @@ import app.openthermalprint.core.data.PrinterRepository
 import app.openthermalprint.core.data.TemplateRepository
 import app.openthermalprint.core.haptics.HapticEvent
 import app.openthermalprint.core.haptics.Haptics
+import app.openthermalprint.core.logging.AppLog
 import app.openthermalprint.core.i18n.UiText
 import app.openthermalprint.core.model.Align
 import app.openthermalprint.core.model.BarcodeType
@@ -79,6 +84,8 @@ class PrintViewModel @Inject constructor(
     private val fontRepository: FontRepository,
     private val templateRepository: TemplateRepository,
     private val pluginRepository: PluginRepository,
+    private val catalogRepository: CatalogRepository,
+    private val editorInsertBridge: EditorInsertBridge,
     private val dispatcher: PrintDispatcher,
     private val jobs: PrintJobRepository,
     private val haptics: Haptics,
@@ -91,7 +98,7 @@ class PrintViewModel @Inject constructor(
     val folders: StateFlow<List<LabelFolder>> = labelRepository.folders
     val fonts: StateFlow<List<InstalledFont>> = fontRepository.fonts
     val customTemplates: StateFlow<List<CustomTemplate>> = templateRepository.templates
-    /** Ids of enabled plugins; the template pack plugin controls the Templates button. */
+    /** Ids of enabled built-in plugins. */
     val enabledPlugins: StateFlow<Set<String>> = pluginRepository.enabled
     /** Values of settings contributed by plugins (shown in the print settings sheet). */
     val pluginSettings: StateFlow<Map<String, String>> = pluginRepository.settings
@@ -109,6 +116,37 @@ class PrintViewModel @Inject constructor(
                 _ui.update { it.copy(activeJob = list.firstOrNull { job -> job.id == activeId }) }
             }
         }
+        viewModelScope.launch {
+            editorInsertBridge.requests.collect { requests ->
+                if (requests.isNotEmpty()) applyEditorInserts(requests)
+            }
+        }
+    }
+
+    /** Appends blocks from the label store to the label currently open in the editor. */
+    private fun applyEditorInserts(requests: List<EditorInsertRequest>) {
+        val width = activeLabelWidthDots()
+        val labelHeight = activePrinter()?.labelHeightDots
+        val usedIds = _ui.value.design.elements.mapTo(HashSet()) { it.id }
+        val added = mutableListOf<TextElement>()
+        requests.forEach { request ->
+            request.elements.forEach { source ->
+                var id = UUID.randomUUID().toString()
+                while (!usedIds.add(id)) id = UUID.randomUUID().toString()
+                val copy = clampElement(source.copy(id = id), width, labelHeight)
+                added += copy
+            }
+        }
+        if (added.isNotEmpty()) {
+            _ui.update { state ->
+                state.copy(
+                    design = state.design.copy(elements = state.design.elements + added),
+                    selectedElementId = added.last().id,
+                )
+            }
+            haptics.perform(HapticEvent.Confirm)
+        }
+        editorInsertBridge.consume(requests.mapTo(HashSet()) { it.id })
     }
 
     fun selectPrinter(id: String) {
@@ -619,9 +657,13 @@ class PrintViewModel @Inject constructor(
         }
     }
 
+    // ---- Label catalog ----
+
+    /** Fetches the labels repository index. Keeps the cached list when the network fails. */
     fun deleteTemplate(id: String) {
         val removed = customTemplates.value.firstOrNull { it.id == id }
         templateRepository.remove(id)
+        catalogRepository.forgetLabelByTemplateId(id)
         removed?.design?.let { cleanupImages(imagePaths(it)) }
         haptics.perform(HapticEvent.Pick)
         _messages.trySend(UiText.res(R.string.print_template_deleted))

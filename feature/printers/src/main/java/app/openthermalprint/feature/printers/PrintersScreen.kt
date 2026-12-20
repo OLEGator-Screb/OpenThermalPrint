@@ -81,6 +81,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -98,6 +99,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openthermalprint.core.designsystem.EmptyState
 import app.openthermalprint.core.haptics.HapticEvent
@@ -140,6 +144,16 @@ fun PrintersScreen(
     val extraModels by viewModel.extraModels.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Installed/removed APK plugins change the extra model list; rescan when returning.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshPlugins()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var showAddDialog by remember { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
@@ -788,14 +802,22 @@ private fun AddPrinterDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         PrinterManufacturer.entries
-                            .filter { it != PrinterManufacturer.GENERIC }
+                            .filter {
+                                it != PrinterManufacturer.GENERIC &&
+                                    (it != PrinterManufacturer.PLUGIN || extraModels.isNotEmpty())
+                            }
                             .forEach { item ->
                                 FilterChip(
                                     selected = manufacturer == item,
                                     onClick = {
                                         haptics.perform(HapticEvent.Pick)
                                         manufacturer = item
-                                        PrinterModels.models(item).firstOrNull()?.let {
+                                        val candidates = if (item == PrinterManufacturer.PLUGIN) {
+                                            extraModels
+                                        } else {
+                                            PrinterModels.models(item)
+                                        }
+                                        candidates.firstOrNull()?.let {
                                             driverId = it.driverId
                                         }
                                         labelSize = LabelSize.ROLL

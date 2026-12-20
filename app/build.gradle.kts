@@ -86,6 +86,7 @@ dependencies {
     implementation(project(":core:haptics"))
     implementation(project(":core:i18n"))
     implementation(project(":core:printing"))
+    implementation(project(":core:logging"))
     implementation(project(":feature:printers"))
     implementation(project(":feature:print"))
     implementation(project(":feature:plugins"))

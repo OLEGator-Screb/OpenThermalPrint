@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -49,7 +51,6 @@ import androidx.compose.material.icons.outlined.FormatItalic
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.TextFields
@@ -119,6 +120,7 @@ import kotlin.math.sin
 private const val MAX_EDITOR_HEIGHT_DP = 360f
 private val CONTROL_BUTTON_SIZE = 48.dp
 private val COMPACT_BUTTON_SIZE = 40.dp
+private val PillShape = RoundedCornerShape(50)
 
 /**
  * WYSIWYG label canvas: draws the design with the same renderer as the print pipeline and lets
@@ -531,7 +533,6 @@ fun ElementInspector(
     onPickFont: () -> Unit,
     onPosition: (MoveTarget) -> Unit,
     onStepMove: (Int, Int) -> Unit,
-    onRotate: () -> Unit,
     onRotationChange: (Float) -> Unit,
     onCrop: () -> Unit,
     onFit: () -> Unit,
@@ -575,18 +576,6 @@ fun ElementInspector(
                     }
                 }
                 FilledTonalIconButton(
-                    onClick = {
-                        haptics.perform(HapticEvent.Toggle)
-                        onRotate()
-                    },
-                    modifier = Modifier.size(CONTROL_BUTTON_SIZE),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.RotateRight,
-                        contentDescription = tr(R.string.print_editor_rotate),
-                    )
-                }
-                IconButton(
                     onClick = onDelete,
                     modifier = Modifier.size(CONTROL_BUTTON_SIZE),
                 ) {
@@ -622,21 +611,27 @@ fun ElementInspector(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                listOf(-45f, -15f, 15f, 45f).forEach { delta ->
-                    FilterChip(
-                        selected = false,
+                listOf(-90f, -45f, -15f, 15f, 45f, 90f).forEach { delta ->
+                    OutlinedButton(
                         onClick = {
                             haptics.perform(HapticEvent.Toggle)
                             onRotationChange(normalizeRotation(element.rotation + delta))
                         },
-                        label = {
-                            Text(
-                                if (delta > 0f) "+${delta.toInt()}°" else "${delta.toInt()}°",
-                            )
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+                        shape = PillShape,
+                        contentPadding = PaddingValues(horizontal = 2.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(COMPACT_BUTTON_SIZE),
+                    ) {
+                        Text(
+                            text = if (delta > 0f) "+${delta.toInt()}" else "${delta.toInt()}",
+                            style = MaterialTheme.typography.labelMedium,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
 
@@ -685,6 +680,7 @@ fun ElementInspector(
                                 haptics.perform(HapticEvent.Toggle)
                                 onBarcodeTypeChange(type)
                             },
+                            shape = PillShape,
                             label = {
                                 Text(
                                     tr(
@@ -711,7 +707,7 @@ fun ElementInspector(
                         text = tr(R.string.print_editor_size),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    IconButton(
+                    FilledTonalIconButton(
                         onClick = {
                             haptics.perform(HapticEvent.Toggle)
                             onFontSizeChange(-4)
@@ -735,7 +731,7 @@ fun ElementInspector(
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    IconButton(
+                    FilledTonalIconButton(
                         onClick = {
                             haptics.perform(HapticEvent.Toggle)
                             onFontSizeChange(4)
@@ -760,21 +756,27 @@ fun ElementInspector(
                         selected = element.font == LabelFont.MONO,
                         icon = Icons.Outlined.TextFields,
                         label = tr(R.string.print_editor_mono),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(COMPACT_BUTTON_SIZE),
                         onClick = { onMonoChange(element.font != LabelFont.MONO) },
                     )
                     StyleChip(
                         selected = element.bold,
                         icon = Icons.Outlined.FormatBold,
                         label = tr(R.string.print_editor_bold),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(COMPACT_BUTTON_SIZE),
                         onClick = { onBoldChange(!element.bold) },
                     )
                     StyleChip(
                         selected = element.italic,
                         icon = Icons.Outlined.FormatItalic,
                         label = tr(R.string.print_editor_italic),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(COMPACT_BUTTON_SIZE),
                         onClick = { onItalicChange(!element.italic) },
                     )
                 }
@@ -786,21 +788,27 @@ fun ElementInspector(
                         selected = element.align == Align.START,
                         icon = Icons.AutoMirrored.Outlined.FormatAlignLeft,
                         label = tr(R.string.print_editor_align_left),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(COMPACT_BUTTON_SIZE),
                         onClick = { onAlignChange(Align.START) },
                     )
                     StyleChip(
                         selected = element.align == Align.CENTER,
                         icon = Icons.Outlined.FormatAlignCenter,
                         label = tr(R.string.print_editor_align_center),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(COMPACT_BUTTON_SIZE),
                         onClick = { onAlignChange(Align.CENTER) },
                     )
                     StyleChip(
                         selected = element.align == Align.END,
                         icon = Icons.AutoMirrored.Outlined.FormatAlignRight,
                         label = tr(R.string.print_editor_align_right),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(COMPACT_BUTTON_SIZE),
                         onClick = { onAlignChange(Align.END) },
                     )
                 }
@@ -818,6 +826,7 @@ fun ElementInspector(
                             haptics.perform(HapticEvent.Toggle)
                             onPickFont()
                         },
+                        shape = PillShape,
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp),
@@ -854,14 +863,12 @@ fun ElementInspector(
                         selected = element.flipX,
                         icon = Icons.Outlined.SwapHoriz,
                         label = tr(R.string.print_editor_flip_h),
-                        modifier = Modifier.weight(1f),
                         onClick = { onFlipXChange(!element.flipX) },
                     )
                     StyleChip(
                         selected = element.flipY,
                         icon = Icons.Outlined.SwapVert,
                         label = tr(R.string.print_editor_flip_v),
-                        modifier = Modifier.weight(1f),
                         onClick = { onFlipYChange(!element.flipY) },
                     )
                 }
@@ -882,6 +889,7 @@ fun ElementInspector(
                         haptics.perform(HapticEvent.Toggle)
                         onFit()
                     },
+                    shape = PillShape,
                     label = {
                         Text(
                             tr(
@@ -923,6 +931,7 @@ fun ElementInspector(
                             haptics.perform(HapticEvent.Toggle)
                             stepMm = mm
                         },
+                        shape = PillShape,
                         label = { Text(tr(R.string.print_editor_step_value, mm)) },
                     )
                 }
@@ -958,18 +967,7 @@ fun ElementInspector(
                             label = tr(R.string.print_editor_nudge_left),
                             onClick = { onStepMove(-stepDots, 0) },
                         )
-                        FilledIconButton(
-                            onClick = {
-                                haptics.perform(HapticEvent.Toggle)
-                                onPosition(MoveTarget.CENTER)
-                            },
-                            modifier = Modifier.size(COMPACT_BUTTON_SIZE),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CenterFocusStrong,
-                                contentDescription = tr(R.string.print_editor_move_center),
-                            )
-                        }
+                        Spacer(Modifier.size(COMPACT_BUTTON_SIZE))
                         MoveButton(
                             icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                             label = tr(R.string.print_editor_nudge_right),
@@ -995,6 +993,7 @@ fun ElementInspector(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // 3x3 snap keypad: arrow cross around the center button.
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         MoveButton(
                             icon = Icons.Outlined.AlignHorizontalLeft,
@@ -1002,19 +1001,14 @@ fun ElementInspector(
                             onClick = { onPosition(MoveTarget.LEFT) },
                         )
                         MoveButton(
-                            icon = Icons.Outlined.VerticalAlignTop,
-                            label = tr(R.string.print_editor_move_up),
-                            onClick = { onPosition(MoveTarget.UP) },
+                            icon = Icons.Outlined.ArrowUpward,
+                            label = tr(R.string.print_editor_move_side_top),
+                            onClick = { onPosition(MoveTarget.TOP_CENTER) },
                         )
                         MoveButton(
                             icon = Icons.Outlined.AlignHorizontalRight,
                             label = tr(R.string.print_editor_move_right),
                             onClick = { onPosition(MoveTarget.RIGHT) },
-                        )
-                        MoveButton(
-                            icon = Icons.Outlined.VerticalAlignBottom,
-                            label = tr(R.string.print_editor_move_down),
-                            onClick = { onPosition(MoveTarget.DOWN) },
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1023,20 +1017,39 @@ fun ElementInspector(
                             label = tr(R.string.print_editor_move_side_left),
                             onClick = { onPosition(MoveTarget.LEFT_CENTER) },
                         )
-                        MoveButton(
-                            icon = Icons.Outlined.ArrowUpward,
-                            label = tr(R.string.print_editor_move_side_top),
-                            onClick = { onPosition(MoveTarget.TOP_CENTER) },
-                        )
+                        FilledIconButton(
+                            onClick = {
+                                haptics.perform(HapticEvent.Toggle)
+                                onPosition(MoveTarget.CENTER)
+                            },
+                            modifier = Modifier.size(COMPACT_BUTTON_SIZE),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CenterFocusStrong,
+                                contentDescription = tr(R.string.print_editor_move_center),
+                            )
+                        }
                         MoveButton(
                             icon = Icons.AutoMirrored.Outlined.ArrowForward,
                             label = tr(R.string.print_editor_move_side_right),
                             onClick = { onPosition(MoveTarget.RIGHT_CENTER) },
                         )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        MoveButton(
+                            icon = Icons.Outlined.VerticalAlignTop,
+                            label = tr(R.string.print_editor_move_up),
+                            onClick = { onPosition(MoveTarget.UP) },
+                        )
                         MoveButton(
                             icon = Icons.Outlined.ArrowDownward,
                             label = tr(R.string.print_editor_move_side_bottom),
                             onClick = { onPosition(MoveTarget.BOTTOM_CENTER) },
+                        )
+                        MoveButton(
+                            icon = Icons.Outlined.VerticalAlignBottom,
+                            label = tr(R.string.print_editor_move_down),
+                            onClick = { onPosition(MoveTarget.DOWN) },
                         )
                     }
                 }
@@ -1082,6 +1095,7 @@ private fun StyleChip(
             onClick()
         },
         modifier = modifier,
+        shape = PillShape,
         leadingIcon = {
             Icon(
                 imageVector = icon,
@@ -1209,12 +1223,14 @@ fun SaveLabelDialog(
                         FilterChip(
                             selected = folderId.isEmpty(),
                             onClick = { folderId = "" },
+                            shape = PillShape,
                             label = { Text(tr(R.string.print_folder_none)) },
                         )
                         folders.forEach { folder ->
                             FilterChip(
                                 selected = folderId == folder.id,
                                 onClick = { folderId = folder.id },
+                                shape = PillShape,
                                 label = { Text(folder.name) },
                             )
                         }

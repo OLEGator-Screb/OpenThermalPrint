@@ -177,9 +177,6 @@
     <string name="print_plugin_settings_button">Plugin settings</string>
     <string name="print_plugin_settings">Plugin settings</string>
     <string name="print_plugin_settings_hint">Settings added by enabled plugins. Open Plugins to turn more on.</string>
-    <string name="print_plugin_template_pack">Template pack</string>
-    <string name="print_setting_show_builtin">Show built-in templates</string>
-    <string name="print_setting_show_builtin_desc">Include the six ready-made layouts in the Templates sheet.</string>
     <string name="print_editor_flip_h">Flip H</string>
     <string name="print_editor_flip_v">Flip V</string>
     <string name="print_editor_move_step_group">Step</string>

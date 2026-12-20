@@ -10,12 +10,7 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
-/** Stable plugin identifiers used by the Plugins tab and by the screens that depend on them. */
-object PluginIds {
-    const val TEMPLATE_PACK = "template_pack"
-}
-
-/** Stores which built-in plugins are enabled. New plugins are off until the user turns them on. */
+/** Stores legacy enabled plugin ids and per-plugin setting values. */
 class PluginRepository(context: Context) {
 
     private val prefs = context.applicationContext
@@ -77,9 +72,7 @@ class PluginRepository(context: Context) {
         const val PREFS_NAME = "openthermalprint_plugins"
         const val KEY_ENABLED = "enabled_json"
         const val KEY_SETTINGS = "settings_json"
-        val DEFAULTS: Map<String, Boolean> = mapOf(
-            PluginIds.TEMPLATE_PACK to true,
-        )
+        val DEFAULTS: Map<String, Boolean> = emptyMap()
         val DEFAULT_ENABLED: Set<String> = DEFAULTS.filterValues { it }.keys
     }
 }

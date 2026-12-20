@@ -20,7 +20,7 @@ templates, and plugins while the app remains a thin host.
 | Plugin SDK package | `app.openthermalprint.plugin` |
 | Plugin service action | `app.openthermalprint.action.PRINTER_PLUGIN` |
 | Plugin SDK module | `:sdk:plugin-api` |
-| Template pack format | plain `.zip` archive with JSON |
+| Protocol pack format | plain `.zip` archive with JSON |
 | UI language | English base; bundled Russian, Spanish, and German packs |
 | `applicationId` | fixed before the first store release |
 
@@ -48,6 +48,8 @@ reverse-engineering. They still need testing on real hardware.
 - Declarative ZIP protocol packs with import, validation, enable/disable.
 - APK plugins through the public SDK (`sdk/plugin-api`) with an example in
   `samples/sample-plugin`.
+- Official/community plugin catalog opened from the Plugins tab, and a label template
+  catalog on the Labels tab.
 - Material 3 UI, haptic feedback, print history, settings, onboarding, share target.
 - Replaceable JSON translation packs.
 
@@ -56,7 +58,6 @@ reverse-engineering. They still need testing on real hardware.
 - Cloud accounts or a server-side component.
 - Cloud printing.
 - USB transport.
-- An online plugin catalog.
 
 ---
 
@@ -91,6 +92,7 @@ OpenThermalPrint/
 │   ├── haptics/                 # Haptics abstraction and Android implementation
 │   ├── i18n/                    # Strings, tr(), replaceable translation packs
 │   ├── data/                    # Repositories, settings, storage, translations
+│   ├── logging/                 # Persistent diagnostic log and export helpers
 │   └── printing/                # Rendering, raster pipeline, protocols, transports
 ├── feature/
 │   ├── printers/                # Printer list, setup, status, test print
@@ -119,8 +121,9 @@ OpenThermalPrint/
 feature:*  -> core:model, core:common, core:designsystem,
               core:haptics, core:i18n, and the core modules it needs
 
-core:printing -> core:model, core:data, sdk:plugin-api
-core:data     -> core:model
+core:printing -> core:model, core:data, core:logging, sdk:plugin-api
+core:logging  -> Android context/files only
+core:data     -> core:model, core:logging
 core:model    -> kotlinx.serialization only
 core:common   -> no Android dependencies
 ```
@@ -302,7 +305,22 @@ Host behavior:
 - If a plugin is disabled or removed, printers using its driver are marked “driver
   unavailable”; print history is preserved.
 
-### 6.3 Plugin lifecycle
+### 6.3 Plugin diagnostics
+
+The optional `IPluginLogSink` callback in `sdk/plugin-api` lets APK plugins forward
+diagnostic lines to the host log. `ApkPluginHost` installs the sink before calling a
+driver and maps plugin messages to `Plugin/<package>/<tag>` entries. Older plugins that
+do not implement the extra transaction are unaffected.
+
+`AppLog` (`core:logging`) appends to `filesDir/logs/app.log`, rotates at 512 KB, keeps
+two archives and mirrors lines to Logcat under `OTP/*`. `PrintEngine`, `TransportFactory`,
+SPP/BLE/TCP transports, `PrintService`, printer setup and `ApkPluginHost` record the
+printer configuration, raster/encoded sizes, transport discovery and failures. The
+**Settings → Diagnostic logs** section shows the recent tail, saves the report through
+SAF, or shares it via `FileProvider`; `LogExporter` adds app, device and Android metadata.
+No credentials or label text are written.
+
+### 6.4 Plugin lifecycle
 
 ```text
 discovered → SDK compatible → enabled by user → bound → used
@@ -329,11 +347,13 @@ DataStore dependency in the current implementation.
 | Plugins | `openthermalprint_plugins` | enabled plugin IDs and settings |
 | Protocol packs | `openthermalprint_inkplugins` | installed ZIP packs and profiles |
 | Translations | `openthermalprint_translations` + `filesDir/translations` | active language and installed JSON packs |
+| Diagnostic logs | `filesDir/logs/app.log` (+ `.1`, `.2`) | rotated text log for support and plugin diagnostics |
+| Catalogs | `openthermalprint_catalog` + `filesDir/catalog` | plugin/label repository base URLs, cached indexes, installed catalog label versions |
 
 Repositories (`PrinterRepository`, `PrintJobRepository`, `TemplateRepository`,
 `LabelRepository`, `FontRepository`, `PluginRepository`, `InkPluginRepository`,
-`TranslationRepository`, `OpenThermalPrintSettings`) expose `StateFlow` state and are
-provided through Hilt in `:app`.
+`TranslationRepository`, `CatalogRepository`, `OpenThermalPrintSettings`) expose
+`StateFlow` state and are provided through Hilt in `:app`.
 
 Import and export use SAF (`OpenDocument` / `CreateDocument`). Exported data is plain JSON
 or a plain ZIP archive; no executable content is imported.
@@ -359,10 +379,12 @@ or a plain ZIP archive; no executable content is imported.
 |---|---|---|
 | `printers` (start) | Printers | Saved printers, status, last print, quick print, Add FAB, empty state |
 | `print` | Print | Label editor, element inspector, templates, live 1-bit preview, print button |
-| `plugins` | Plugins | Template pack, ZIP protocol packs, APK plugins, import and enable/disable |
+| `labels` | Labels | Searchable/filterable label catalog, previews, install, add label/block to editor |
+| `plugins` | Plugins | Installed ZIP protocol packs and APK plugins, import/enable/disable, catalog entry |
 | `history` | History | Print jobs with statuses, reprint, cancel, clear |
 | `settings` | Settings | Theme, accent, haptics, animation speed, battery display, onboarding restart, about |
 | `languages` | Languages | Built-in and custom translation packs |
+| `plugin-catalog` | Plugin catalog | Official/Community plugin catalog opened from the Plugins tab |
 
 Navigation uses Navigation Compose with type-safe serializable routes. `:app` owns the
 `NavHost`; feature modules expose screens and callbacks without depending on each other.

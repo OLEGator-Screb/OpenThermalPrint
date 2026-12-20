@@ -12,20 +12,9 @@ data class PluginSettingDefinition(
     val options: List<String> = emptyList(),
 )
 
-object PluginSettingIds {
-    const val TEMPLATES_SHOW_BUILTIN = "templates_show_builtin"
-}
-
 /** Built-in plugin settings. A plugin lists its own definitions here. */
 object PluginSettingsCatalog {
-    private val builtin: List<PluginSettingDefinition> = listOf(
-        PluginSettingDefinition(
-            id = PluginSettingIds.TEMPLATES_SHOW_BUILTIN,
-            pluginId = PluginIds.TEMPLATE_PACK,
-            kind = PluginSettingKind.BOOLEAN,
-            defaultValue = "true",
-        ),
-    )
+    private val builtin: List<PluginSettingDefinition> = emptyList()
 
     /** Definitions registered by plugins at runtime. */
     private val registered = mutableListOf<PluginSettingDefinition>()

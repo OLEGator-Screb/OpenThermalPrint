@@ -23,9 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.openthermalprint.core.data.PluginIds
 import app.openthermalprint.core.data.PluginSettingDefinition
-import app.openthermalprint.core.data.PluginSettingIds
 import app.openthermalprint.core.data.PluginSettingKind
 import app.openthermalprint.core.haptics.HapticEvent
 import app.openthermalprint.core.haptics.LocalHaptics
@@ -219,25 +217,10 @@ private fun NumberSettingRow(
 }
 
 @Composable
-private fun pluginTitle(pluginId: String): String = tr(
-    when (pluginId) {
-        PluginIds.TEMPLATE_PACK -> R.string.print_plugin_template_pack
-        else -> R.string.print_plugin_settings
-    },
-)
+private fun pluginTitle(pluginId: String): String = tr(R.string.print_plugin_settings)
 
 @Composable
-private fun settingTitle(id: String): String = tr(
-    when (id) {
-        PluginSettingIds.TEMPLATES_SHOW_BUILTIN -> R.string.print_setting_show_builtin
-        else -> R.string.print_plugin_settings
-    },
-)
+private fun settingTitle(id: String): String = tr(R.string.print_plugin_settings)
 
 @Composable
-private fun settingSummary(id: String): String = tr(
-    when (id) {
-        PluginSettingIds.TEMPLATES_SHOW_BUILTIN -> R.string.print_setting_show_builtin_desc
-        else -> R.string.print_plugin_settings_hint
-    },
-)
+private fun settingSummary(id: String): String = tr(R.string.print_plugin_settings_hint)

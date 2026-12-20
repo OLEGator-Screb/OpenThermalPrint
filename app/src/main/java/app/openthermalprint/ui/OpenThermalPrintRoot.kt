@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -46,13 +47,17 @@ import app.openthermalprint.core.i18n.tr
 import app.openthermalprint.core.model.BatteryDisplay
 import app.openthermalprint.data.UiSettings
 import app.openthermalprint.feature.history.HistoryScreen
+import app.openthermalprint.feature.plugins.LabelsScreen
+import app.openthermalprint.feature.plugins.PluginCatalogScreen
 import app.openthermalprint.feature.plugins.PluginsScreen
 import app.openthermalprint.feature.print.PrintScreen
 import app.openthermalprint.feature.printers.PrintersScreen
 import app.openthermalprint.feature.settings.LanguagesScreen
 import app.openthermalprint.feature.settings.SettingsScreen
 import app.openthermalprint.navigation.HistoryRoute
+import app.openthermalprint.navigation.LabelsRoute
 import app.openthermalprint.navigation.LanguagesRoute
+import app.openthermalprint.navigation.PluginCatalogRoute
 import app.openthermalprint.navigation.PluginsRoute
 import app.openthermalprint.navigation.PrintRoute
 import app.openthermalprint.navigation.PrintersRoute
@@ -90,7 +95,8 @@ fun OpenThermalPrintRoot(
     val currentDestination = backStackEntry?.destination
     val isSettings = currentDestination?.hasRoute(SettingsRoute::class) == true
     val isLanguages = currentDestination?.hasRoute(LanguagesRoute::class) == true
-    val isChildScreen = isSettings || isLanguages
+    val isPluginCatalog = currentDestination?.hasRoute(PluginCatalogRoute::class) == true
+    val isChildScreen = isSettings || isLanguages || isPluginCatalog
 
     val currentTab = TopLevelDestination.entries.firstOrNull { dest ->
         currentDestination?.hierarchy?.any { it.hasRoute(dest.route::class) } == true
@@ -112,7 +118,11 @@ fun OpenThermalPrintRoot(
                 TopAppBar(
                     title = {
                         Text(
-                            if (isLanguages) tr(R.string.title_languages) else tr(R.string.title_settings),
+                            when {
+                                isLanguages -> tr(R.string.title_languages)
+                                isPluginCatalog -> tr(R.string.title_plugin_catalog)
+                                else -> tr(R.string.title_settings)
+                            },
                         )
                     },
                     navigationIcon = {
@@ -219,8 +229,19 @@ fun OpenThermalPrintRoot(
                     },
                 )
             }
+            composable<LabelsRoute> {
+                LabelsScreen()
+            }
+            composable<PluginCatalogRoute> {
+                PluginCatalogScreen()
+            }
             composable<PluginsRoute> {
-                PluginsScreen()
+                PluginsScreen(
+                    onOpenCatalog = {
+                        haptics.perform(HapticEvent.Pick)
+                        navController.navigate(PluginCatalogRoute)
+                    },
+                )
             }
             composable<HistoryRoute> {
                 HistoryScreen()

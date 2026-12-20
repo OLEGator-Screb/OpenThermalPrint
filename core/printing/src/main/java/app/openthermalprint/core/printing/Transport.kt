@@ -14,6 +14,8 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import app.openthermalprint.core.logging.AppLog
+import app.openthermalprint.core.logging.hexPreview
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -64,27 +66,56 @@ class SppTransport(private val device: BluetoothDevice) : PrinterTransport {
     private var socket: android.bluetooth.BluetoothSocket? = null
 
     override suspend fun connect() = withContext(Dispatchers.IO) {
+        val address = runCatching { device.address }.getOrDefault("?")
+        val name = runCatching { device.name }.getOrNull().orEmpty()
+        AppLog.i("SppTransport", "connect start device=$address name=\"$name\"")
+        val startedAt = System.currentTimeMillis()
         // Secure SPP first, then insecure SPP (some firmwares only accept that), then RFCOMM channel 1.
-        val connected = connectSocket(
+        val secure = connectSocket(
             runCatching { device.createRfcommSocketToServiceRecord(SPP_UUID) }.getOrNull(),
-        ) ?: connectSocket(
+            "secure",
+        )
+        val insecure = if (secure == null) connectSocket(
             runCatching { device.createInsecureRfcommSocketToServiceRecord(SPP_UUID) }.getOrNull(),
-        ) ?: connectSocket(createChannelOneSocket())
+            "insecure",
+        ) else null
+        val channelOne = if (secure == null && insecure == null) {
+            connectSocket(createChannelOneSocket(), "channel1")
+        } else {
+            null
+        }
+        val connected = secure ?: insecure ?: channelOne
         if (connected == null) {
             socket = null
+            AppLog.e(
+                "SppTransport",
+                "connect failed device=$address elapsedMs=${System.currentTimeMillis() - startedAt}",
+            )
             throw IOException("SPP connection failed")
         }
         socket = connected
+        AppLog.i(
+            "SppTransport",
+            "connected device=$address elapsedMs=${System.currentTimeMillis() - startedAt}",
+        )
         // Let the printer finish its connection handshake before the first command.
         delay(120)
     }
 
-    private fun connectSocket(candidate: android.bluetooth.BluetoothSocket?): android.bluetooth.BluetoothSocket? {
-        if (candidate == null) return null
+    private fun connectSocket(
+        candidate: android.bluetooth.BluetoothSocket?,
+        label: String,
+    ): android.bluetooth.BluetoothSocket? {
+        if (candidate == null) {
+            AppLog.w("SppTransport", "$label socket creation failed")
+            return null
+        }
         return try {
             candidate.connect()
+            AppLog.i("SppTransport", "$label socket connected")
             candidate
         } catch (e: IOException) {
+            AppLog.w("SppTransport", "$label socket connect failed: ${e.message}", e)
             runCatching { candidate.close() }
             null
         }
@@ -101,26 +132,46 @@ class SppTransport(private val device: BluetoothDevice) : PrinterTransport {
     override suspend fun write(bytes: ByteArray, onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
         val s = socket ?: throw IOException("Printer is not connected")
         val out = s.outputStream
+        val startedAt = System.currentTimeMillis()
         var sent = 0
-        while (sent < bytes.size) {
-            val count = min(CHUNK, bytes.size - sent)
-            out.write(bytes, sent, count)
-            out.flush()
-            sent += count
-            onProgress(sent)
-            // Thermal printers have a small buffer; pacing 512-byte chunks prevents overruns.
-            if (sent < bytes.size) delay(CHUNK_DELAY_MS)
+        var chunks = 0
+        try {
+            while (sent < bytes.size) {
+                val count = min(CHUNK, bytes.size - sent)
+                out.write(bytes, sent, count)
+                out.flush()
+                sent += count
+                chunks++
+                onProgress(sent)
+                // Thermal printers have a small buffer; pacing 512-byte chunks prevents overruns.
+                if (sent < bytes.size) delay(CHUNK_DELAY_MS)
+            }
+            AppLog.i(
+                "SppTransport",
+                "write ok bytes=${bytes.size} chunks=$chunks chunkSize=$CHUNK " +
+                    "elapsedMs=${System.currentTimeMillis() - startedAt} prefix=${hexPreview(bytes, 32)}",
+            )
+        } catch (error: Throwable) {
+            AppLog.e(
+                "SppTransport",
+                "write failed sent=$sent/${bytes.size} chunks=$chunks elapsedMs=${System.currentTimeMillis() - startedAt}",
+                error,
+            )
+            throw error
         }
     }
 
     override suspend fun read(timeoutMs: Long): ByteArray = withContext(Dispatchers.IO) {
         val s = socket ?: return@withContext ByteArray(0)
-        readStream(s.inputStream, timeoutMs)
+        val bytes = readStream(s.inputStream, timeoutMs)
+        AppLog.i("SppTransport", "read timeoutMs=$timeoutMs bytes=${bytes.size} data=${hexPreview(bytes, 48)}")
+        bytes
     }
 
     override suspend fun close() = withContext(Dispatchers.IO) {
         runCatching { socket?.close() }
         socket = null
+        AppLog.d("SppTransport", "closed")
     }
 
     companion object {
@@ -153,9 +204,12 @@ class BleTransport(
     private var mtu = 23
     private var connected = false
     private val readBuffer = ByteArrayOutputStream()
+    @Volatile
+    private var notifyCount = 0
 
     private val callback = object : android.bluetooth.BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            AppLog.i("BleTransport", "connection state status=$status newState=$newState")
             if (newState == android.bluetooth.BluetoothProfile.STATE_CONNECTED) {
                 gatt.discoverServices()
             } else if (newState == android.bluetooth.BluetoothProfile.STATE_DISCONNECTED) {
@@ -166,6 +220,12 @@ class BleTransport(
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            AppLog.i(
+                "BleTransport",
+                "services discovered status=$status services=${
+                    formatGattServices(gatt)
+                }",
+            )
             if (status != android.bluetooth.BluetoothGatt.GATT_SUCCESS) {
                 failConnection("Service discovery failed ($status)")
                 return
@@ -177,12 +237,17 @@ class BleTransport(
             }
             characteristic = selected
             connected = true
+            AppLog.i(
+                "BleTransport",
+                "selected write characteristic uuid=${selected.uuid} props=${formatProperties(selected.properties)}",
+            )
             enableNotifications(gatt, selected)
             val mtuRequested = try {
                 gatt.requestMtu(247)
             } catch (_: Exception) {
                 false
             }
+            AppLog.i("BleTransport", "request MTU 247 requested=$mtuRequested")
             if (!mtuRequested) finishConnect()
             // Some devices never report the MTU change; do not block printing forever.
             mainHandler.postDelayed({ if (connectContinuation != null) finishConnect() }, 900)
@@ -190,6 +255,7 @@ class BleTransport(
 
         override fun onMtuChanged(gatt: BluetoothGatt, newMtu: Int, status: Int) {
             mtu = if (status == android.bluetooth.BluetoothGatt.GATT_SUCCESS && newMtu > 23) newMtu else 23
+            AppLog.i("BleTransport", "MTU changed requested=$newMtu status=$status effective=$mtu")
             finishConnect()
         }
 
@@ -203,8 +269,20 @@ class BleTransport(
             if (status == android.bluetooth.BluetoothGatt.GATT_SUCCESS) {
                 continuation.resume(Unit)
             } else {
+                AppLog.e(
+                    "BleTransport",
+                    "write callback failed uuid=${ch.uuid} status=$status",
+                )
                 continuation.resumeWithException(IOException("BLE write failed ($status)"))
             }
+        }
+
+        override fun onDescriptorWrite(
+            gatt: BluetoothGatt,
+            descriptor: BluetoothGattDescriptor,
+            status: Int,
+        ) {
+            AppLog.i("BleTransport", "descriptor write uuid=${descriptor.uuid} status=$status")
         }
 
         override fun onCharacteristicChanged(
@@ -213,6 +291,7 @@ class BleTransport(
             value: ByteArray,
         ) {
             synchronized(readBuffer) { readBuffer.write(value) }
+            logNotification(ch.uuid, value)
         }
 
         @Deprecated("Deprecated in Java")
@@ -220,6 +299,7 @@ class BleTransport(
             @Suppress("DEPRECATION")
             val value = ch.value ?: return
             synchronized(readBuffer) { readBuffer.write(value) }
+            logNotification(ch.uuid, value)
         }
     }
 
@@ -236,10 +316,21 @@ class BleTransport(
         // Phomemo and many BLE printers answer status queries on ff03.
         val notify = candidates.firstOrNull { it.uuid.toString().endsWith("ff03") }
             ?: candidates.firstOrNull { it.uuid != writeCharacteristic.uuid }
-            ?: return
+            ?: run {
+                AppLog.w("BleTransport", "no notify/indicate characteristic found")
+                return
+            }
+        AppLog.i(
+            "BleTransport",
+            "enabling notifications uuid=${notify.uuid} props=${formatProperties(notify.properties)}",
+        )
         runCatching {
             gatt.setCharacteristicNotification(notify, true)
-            val descriptor = notify.getDescriptor(CCCD_UUID) ?: return
+            val descriptor = notify.getDescriptor(CCCD_UUID)
+            if (descriptor == null) {
+                AppLog.w("BleTransport", "notify characteristic ${notify.uuid} has no CCCD descriptor")
+                return
+            }
             @Suppress("DEPRECATION")
             descriptor.value = if ((notify.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0) {
                 BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
@@ -247,31 +338,53 @@ class BleTransport(
                 BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
             }
             @Suppress("DEPRECATION")
-            gatt.writeDescriptor(descriptor)
+            val written = gatt.writeDescriptor(descriptor)
+            AppLog.d("BleTransport", "CCCD writeDescriptor started=$written")
+        }.onFailure { error ->
+            AppLog.w("BleTransport", "enabling notifications failed", error)
         }
     }
 
     @SuppressLint("MissingPermission")
     override suspend fun connect() = withTimeout(CONNECT_TIMEOUT_MS) {
-        suspendCancellableCoroutine<Unit> { continuation ->
-            connectContinuation = continuation
-            continuation.invokeOnCancellation {
-                connectContinuation = null
-                closeQuietly()
+        val address = runCatching { device.address }.getOrDefault("?")
+        AppLog.i(
+            "BleTransport",
+            "connect start device=$address serviceUuid=${serviceUuid ?: "auto"} writeUuid=${writeUuid ?: "auto"}",
+        )
+        val startedAt = System.currentTimeMillis()
+        try {
+            suspendCancellableCoroutine<Unit> { continuation ->
+                connectContinuation = continuation
+                continuation.invokeOnCancellation {
+                    connectContinuation = null
+                    closeQuietly()
+                }
+                val g = try {
+                    device.connectGatt(appContext, false, callback, BluetoothDevice.TRANSPORT_LE)
+                } catch (e: Exception) {
+                    continuation.resumeWithException(IOException("BLE connection failed: ${e.message}", e))
+                    return@suspendCancellableCoroutine
+                }
+                if (g == null) {
+                    continuation.resumeWithException(IOException("BLE connection failed"))
+                    return@suspendCancellableCoroutine
+                }
+                gatt = g
             }
-            val g = try {
-                device.connectGatt(appContext, false, callback, BluetoothDevice.TRANSPORT_LE)
-            } catch (e: Exception) {
-                continuation.resumeWithException(IOException("BLE connection failed: ${e.message}", e))
-                return@suspendCancellableCoroutine
-            }
-            if (g == null) {
-                continuation.resumeWithException(IOException("BLE connection failed"))
-                return@suspendCancellableCoroutine
-            }
-            gatt = g
+            AppLog.i(
+                "BleTransport",
+                "connected device=$address mtu=$mtu elapsedMs=${System.currentTimeMillis() - startedAt}",
+            )
+            delay(150) // let the printer settle before the first write
+        } catch (error: Throwable) {
+            AppLog.e(
+                "BleTransport",
+                "connect failed device=$address elapsedMs=${System.currentTimeMillis() - startedAt}",
+                error,
+            )
+            throw error
         }
-        delay(150) // let the printer settle before the first write
     }
 
     private fun pickCharacteristic(gatt: BluetoothGatt): BluetoothGattCharacteristic? {
@@ -319,7 +432,7 @@ class BleTransport(
             if (first != null) {
                 // Collect the rest of a multi-packet response.
                 delay(120)
-                return synchronized(readBuffer) {
+                val result = synchronized(readBuffer) {
                     val rest = if (readBuffer.size() > 0) {
                         readBuffer.toByteArray().also { readBuffer.reset() }
                     } else {
@@ -327,8 +440,16 @@ class BleTransport(
                     }
                     first + rest
                 }
+                AppLog.i(
+                    "BleTransport",
+                    "read timeoutMs=$timeoutMs bytes=${result.size} data=${hexPreview(result, 48)}",
+                )
+                return result
             }
-            if (System.currentTimeMillis() >= deadline) return ByteArray(0)
+            if (System.currentTimeMillis() >= deadline) {
+                AppLog.d("BleTransport", "read timeoutMs=$timeoutMs no data")
+                return ByteArray(0)
+            }
             delay(30)
         }
     }
@@ -342,18 +463,44 @@ class BleTransport(
             val chunkSize = (mtu - 3).coerceIn(20, 240)
             val expectResponse =
                 (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+            val verbose = bytes.size >= 128
+            val startedAt = System.currentTimeMillis()
+            if (verbose) {
+                AppLog.i(
+                    "BleTransport",
+                    "write start bytes=${bytes.size} uuid=${ch.uuid} mtu=$mtu chunkSize=$chunkSize " +
+                        "expectResponse=$expectResponse prefix=${hexPreview(bytes, 32)}",
+                )
+            }
             var sent = 0
-            while (sent < bytes.size) {
-                val count = min(chunkSize, bytes.size - sent)
-                val chunk = bytes.copyOfRange(sent, sent + count)
-                if (expectResponse) {
-                    writeChunkAwaitingResponse(g, ch, chunk)
-                } else {
-                    writeChunk(g, ch, chunk)
-                    delay(12)
+            var chunks = 0
+            try {
+                while (sent < bytes.size) {
+                    val count = min(chunkSize, bytes.size - sent)
+                    val chunk = bytes.copyOfRange(sent, sent + count)
+                    if (expectResponse) {
+                        writeChunkAwaitingResponse(g, ch, chunk)
+                    } else {
+                        writeChunk(g, ch, chunk)
+                        delay(12)
+                    }
+                    sent += count
+                    chunks++
+                    onProgress(sent)
                 }
-                sent += count
-                onProgress(sent)
+                if (verbose) {
+                    AppLog.i(
+                        "BleTransport",
+                        "write ok bytes=${bytes.size} chunks=$chunks elapsedMs=${System.currentTimeMillis() - startedAt}",
+                    )
+                }
+            } catch (error: Throwable) {
+                AppLog.e(
+                    "BleTransport",
+                    "write failed sent=$sent/${bytes.size} chunks=$chunks mtu=$mtu elapsedMs=${System.currentTimeMillis() - startedAt}",
+                    error,
+                )
+                throw error
             }
         }
     }
@@ -431,6 +578,35 @@ class BleTransport(
             (props and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
     }
 
+    private fun logNotification(uuid: UUID, value: ByteArray) {
+        val count = ++notifyCount
+        if (count <= 10 || count % 25 == 0) {
+            AppLog.i(
+                "BleTransport",
+                "notification #$count uuid=$uuid bytes=${value.size} data=${hexPreview(value, 48)}",
+            )
+        }
+    }
+
+    private fun formatGattServices(gatt: BluetoothGatt): String =
+        gatt.services.orEmpty().joinToString(" ; ") { service ->
+            val chars = service.characteristics.orEmpty().joinToString(",") { ch ->
+                "${ch.uuid}[${formatProperties(ch.properties)}]"
+            }
+            "${service.uuid}{$chars}"
+        }
+
+    private fun formatProperties(props: Int): String {
+        val names = buildList {
+            if (props and BluetoothGattCharacteristic.PROPERTY_READ != 0) add("READ")
+            if (props and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) add("WRITE")
+            if (props and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0) add("WRITE_NO_RESPONSE")
+            if (props and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) add("NOTIFY")
+            if (props and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0) add("INDICATE")
+        }
+        return if (names.isEmpty()) "0x${props.toString(16)}" else names.joinToString("|")
+    }
+
     private companion object {
         const val CONNECT_TIMEOUT_MS = 20_000L
         const val WRITE_TIMEOUT_MS = 6_000L
@@ -447,12 +623,15 @@ class TcpTransport(
     private var socket: Socket? = null
 
     override suspend fun connect() = withContext(Dispatchers.IO) {
+        AppLog.i("TcpTransport", "connect start host=$host:$port")
         try {
             val s = Socket()
             s.connect(InetSocketAddress(host, port), 10_000)
             s.soTimeout = 10_000
             socket = s
+            AppLog.i("TcpTransport", "connected host=$host:$port")
         } catch (e: IOException) {
+            AppLog.e("TcpTransport", "connect failed host=$host:$port", e)
             throw IOException("TCP connection failed: ${e.message}", e)
         }
     }
@@ -460,24 +639,41 @@ class TcpTransport(
     override suspend fun write(bytes: ByteArray, onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
         val s = socket ?: throw IOException("Printer is not connected")
         val out = s.getOutputStream()
+        val startedAt = System.currentTimeMillis()
         var sent = 0
-        while (sent < bytes.size) {
-            val count = min(4096, bytes.size - sent)
-            out.write(bytes, sent, count)
-            out.flush()
-            sent += count
-            onProgress(sent)
+        try {
+            while (sent < bytes.size) {
+                val count = min(4096, bytes.size - sent)
+                out.write(bytes, sent, count)
+                out.flush()
+                sent += count
+                onProgress(sent)
+            }
+            AppLog.i(
+                "TcpTransport",
+                "write ok bytes=${bytes.size} elapsedMs=${System.currentTimeMillis() - startedAt} prefix=${hexPreview(bytes, 32)}",
+            )
+        } catch (error: Throwable) {
+            AppLog.e(
+                "TcpTransport",
+                "write failed sent=$sent/${bytes.size} elapsedMs=${System.currentTimeMillis() - startedAt}",
+                error,
+            )
+            throw error
         }
     }
 
     override suspend fun read(timeoutMs: Long): ByteArray = withContext(Dispatchers.IO) {
         val s = socket ?: return@withContext ByteArray(0)
-        readStream(s.inputStream, timeoutMs)
+        val bytes = readStream(s.inputStream, timeoutMs)
+        AppLog.i("TcpTransport", "read timeoutMs=$timeoutMs bytes=${bytes.size} data=${hexPreview(bytes, 48)}")
+        bytes
     }
 
     override suspend fun close() = withContext(Dispatchers.IO) {
         runCatching { socket?.close() }
         socket = null
+        AppLog.d("TcpTransport", "closed")
     }
 }
 
@@ -509,10 +705,19 @@ object TransportFactory {
     @SuppressLint("MissingPermission")
     fun create(context: Context, printer: app.openthermalprint.core.model.PrinterConfig): PrinterTransport {
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        AppLog.i(
+            "TransportFactory",
+            "create printer=\"${printer.name}\" driver=${printer.driverId} transport=${printer.transport} " +
+                "address=${printer.address} port=${printer.port} " +
+                "serviceUuid=${printer.serviceUuid ?: "auto"} writeUuid=${printer.writeUuid ?: "auto"} " +
+                "adapter=${if (adapter == null) "missing" else "present"}",
+        )
         if (printer.transport == app.openthermalprint.core.model.TransportType.SPP ||
             printer.transport == app.openthermalprint.core.model.TransportType.BLE
         ) {
             // Discovery slows connections down on many phones; cancel it before printing.
+            val discovering = runCatching { adapter?.isDiscovering == true }.getOrDefault(false)
+            if (discovering) AppLog.i("TransportFactory", "cancelling active Bluetooth discovery before connect")
             runCatching { if (adapter?.isDiscovering == true) adapter.cancelDiscovery() }
         }
         return when (printer.transport) {

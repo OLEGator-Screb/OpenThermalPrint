@@ -1,6 +1,9 @@
 package app.openthermalprint.di
 
 import android.content.Context
+import app.openthermalprint.core.data.CatalogApkInstaller
+import app.openthermalprint.core.data.CatalogRepository
+import app.openthermalprint.core.data.EditorInsertBridge
 import app.openthermalprint.core.data.FontRepository
 import app.openthermalprint.core.data.OpenThermalPrintSettings
 import app.openthermalprint.core.data.InkPluginRepository
@@ -86,6 +89,20 @@ object AppModule {
     @Singleton
     fun provideApkPluginHost(@ApplicationContext context: Context): ApkPluginHost =
         ApkPluginHost(context)
+
+    @Provides
+    @Singleton
+    fun provideCatalogRepository(@ApplicationContext context: Context): CatalogRepository =
+        CatalogRepository(context)
+
+    @Provides
+    @Singleton
+    fun provideEditorInsertBridge(): EditorInsertBridge = EditorInsertBridge()
+
+    @Provides
+    @Singleton
+    fun provideCatalogApkInstaller(@ApplicationContext context: Context): CatalogApkInstaller =
+        CatalogApkInstaller(context)
 
     @Provides
     @Singleton

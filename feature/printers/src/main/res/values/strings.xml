@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="printers_empty_title">No printers yet</string>
-    <string name="printers_empty_body">Add a thermal printer to start printing. Phomemo M220 and ESC/POS printers work out of the box; everything else can be added with a plugin.</string>
+    <string name="printers_empty_body">Add a thermal printer to start printing.</string>
     <string name="printers_add">Add printer</string>
     <string name="printers_add_manual">Manual</string>
     <string name="printers_scan">Scan</string>
