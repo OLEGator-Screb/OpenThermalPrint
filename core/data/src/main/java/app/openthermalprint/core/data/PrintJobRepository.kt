@@ -55,28 +55,46 @@ class PrintJobRepository(context: Context) {
     }
 
     fun markRunning(id: String, status: PrintJobStatus): PrintJob? =
-        update(id) { it.copy(status = status, error = null) }
+        update(id) {
+            if (it.status == PrintJobStatus.CANCELLED) it
+            else it.copy(status = status, error = null)
+        }
 
     fun markProgress(id: String, sentBytes: Int, totalBytes: Int): PrintJob? =
-        update(id) { it.copy(status = PrintJobStatus.SENDING, sentBytes = sentBytes, totalBytes = totalBytes) }
+        update(id) {
+            if (it.status == PrintJobStatus.CANCELLED) it
+            else it.copy(
+                status = PrintJobStatus.SENDING,
+                sentBytes = sentBytes,
+                totalBytes = totalBytes,
+            )
+        }
 
     fun markDone(id: String): PrintJob? =
         update(id) {
-            it.copy(
-                status = PrintJobStatus.DONE,
-                finishedAt = System.currentTimeMillis(),
-                error = null,
-                sentBytes = if (it.totalBytes > 0) it.totalBytes else it.sentBytes,
-            )
+            if (it.status == PrintJobStatus.CANCELLED) {
+                it
+            } else {
+                it.copy(
+                    status = PrintJobStatus.DONE,
+                    finishedAt = System.currentTimeMillis(),
+                    error = null,
+                    sentBytes = if (it.totalBytes > 0) it.totalBytes else it.sentBytes,
+                )
+            }
         }
 
     fun markFailed(id: String, error: String?): PrintJob? =
         update(id) {
-            it.copy(
-                status = PrintJobStatus.FAILED,
-                finishedAt = System.currentTimeMillis(),
-                error = error,
-            )
+            if (it.status == PrintJobStatus.CANCELLED) {
+                it
+            } else {
+                it.copy(
+                    status = PrintJobStatus.FAILED,
+                    finishedAt = System.currentTimeMillis(),
+                    error = error,
+                )
+            }
         }
 
     fun cancel(id: String): PrintJob? = update(id) { job ->

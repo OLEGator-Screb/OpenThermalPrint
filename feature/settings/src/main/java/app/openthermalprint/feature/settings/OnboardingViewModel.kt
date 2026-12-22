@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openthermalprint.core.data.OpenThermalPrintSettings
 import app.openthermalprint.core.data.PrinterRepository
+import app.openthermalprint.core.data.PrinterRules
 import app.openthermalprint.core.model.Align
 import app.openthermalprint.core.model.Drivers
 import app.openthermalprint.core.model.PrinterConfig
@@ -77,6 +78,11 @@ class OnboardingViewModel @Inject constructor(
             TransportType.SPP
         } else {
             TransportType.BLE
+        }
+        val endpointKey = PrinterRules.endpointKey(transport, device.address, PrinterRules.DEFAULT_TCP_PORT)
+        if (printerRepository.printers.value.any { PrinterRules.endpointKey(it) == endpointKey }) {
+            _discovered.update { list -> list.filterNot { it.address == device.address } }
+            return
         }
         printerRepository.add(
             name = device.displayName,

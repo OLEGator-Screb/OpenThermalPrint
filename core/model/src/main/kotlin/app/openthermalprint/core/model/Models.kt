@@ -288,6 +288,18 @@ object PrinterModels {
         ALL.firstOrNull { it.driverId == driverId }
 
     /**
+     * Manufacturer shown in printer setup/settings for a saved driver id. ZIP protocol packs
+     * and APK plugins use `template.*` / `plugin.*` ids and belong to the Plugins group.
+     */
+    fun manufacturerFor(driverId: String): PrinterManufacturer =
+        ALL.firstOrNull { it.driverId == driverId }?.manufacturer
+            ?: if (Drivers.isTemplateDriver(driverId) || Drivers.isPluginDriver(driverId)) {
+                PrinterManufacturer.PLUGIN
+            } else {
+                PrinterManufacturer.GENERIC
+            }
+
+    /**
      * Older builds routed B21S to the 96-dot D110 profile. Move saved printers whose name
      * still identifies a B21S to its own 384-dot V4 profile.
      */

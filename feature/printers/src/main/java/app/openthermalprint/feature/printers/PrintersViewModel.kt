@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openthermalprint.core.data.InkPluginRepository
 import app.openthermalprint.core.data.PrinterRepository
+import app.openthermalprint.core.data.PrinterRules
 import app.openthermalprint.core.haptics.HapticEvent
 import app.openthermalprint.core.logging.AppLog
 import app.openthermalprint.core.haptics.Haptics
@@ -167,7 +168,7 @@ class PrintersViewModel @Inject constructor(
         _ui.update { it.copy(scanning = false) }
     }
 
-    /** Returns true when the printer was saved; validation errors are shown as a message. */
+    /** Returns null when the printer was saved, or the validation error to show in the form. */
     fun addPrinter(
         name: String,
         address: String,
@@ -177,20 +178,18 @@ class PrintersViewModel @Inject constructor(
         port: Int = 9100,
         labelMaxWidthMm: Int = 0,
         labelMaxHeightMm: Int = LabelSize.MAX_HEIGHT_MM,
-    ): Boolean {
+    ): UiText? {
         val cleanAddress = address.trim()
         val cleanName = name.trim().ifBlank { cleanAddress }
         if (cleanAddress.isBlank()) {
-            _messages.trySend(UiText.res(R.string.printers_address_required))
-            return false
+            return UiText.res(R.string.printers_address_required)
         }
-        if (printers.value.any {
-                it.transport == transport &&
-                    it.address.equals(cleanAddress, ignoreCase = true)
-            }
-        ) {
-            _messages.trySend(UiText.res(R.string.printers_duplicate))
-            return false
+        if (transport == TransportType.TCP && !PrinterRules.isValidPort(port)) {
+            return UiText.res(R.string.printers_port_invalid)
+        }
+        val endpointKey = PrinterRules.endpointKey(transport, cleanAddress, port)
+        if (printers.value.any { PrinterRules.endpointKey(it) == endpointKey }) {
+            return UiText.res(R.string.printers_duplicate)
         }
         AppLog.i(
             "Printers",
@@ -214,20 +213,35 @@ class PrintersViewModel @Inject constructor(
         haptics.perform(HapticEvent.Success)
         _messages.trySend(UiText.res(R.string.printers_added, cleanName))
         _ui.update { it.copy(discovered = it.discovered.filterNot { d -> d.address == cleanAddress }) }
-        return true
+        return null
     }
 
-    fun updatePrinter(printer: PrinterConfig) {
+    /** Returns null when the changes were saved, or the validation error to show in the form. */
+    fun updatePrinter(printer: PrinterConfig): UiText? {
+        val cleanAddress = printer.address.trim()
+        val cleanName = printer.name.trim().ifBlank { cleanAddress }
+        if (cleanAddress.isBlank()) {
+            return UiText.res(R.string.printers_address_required)
+        }
+        if (printer.transport == TransportType.TCP && !PrinterRules.isValidPort(printer.port)) {
+            return UiText.res(R.string.printers_port_invalid)
+        }
+        val endpointKey = PrinterRules.endpointKey(printer.transport, cleanAddress, printer.port)
+        if (printers.value.any { it.id != printer.id && PrinterRules.endpointKey(it) == endpointKey }) {
+            return UiText.res(R.string.printers_duplicate)
+        }
+        val cleaned = printer.copy(name = cleanName, address = cleanAddress)
         AppLog.i(
             "Printers",
-            "update printer id=${printer.id} name=\"${printer.name}\" driver=${printer.driverId} " +
-                "transport=${printer.transport} address=${printer.address} port=${printer.port} " +
-                "label=${printer.labelSize.widthMm}x${printer.labelSize.heightMm}mm " +
-                "offsets=${printer.offsetXMm},${printer.offsetYMm}mm",
+            "update printer id=${cleaned.id} name=\"${cleaned.name}\" driver=${cleaned.driverId} " +
+                "transport=${cleaned.transport} address=${cleaned.address} port=${cleaned.port} " +
+                "label=${cleaned.labelSize.widthMm}x${cleaned.labelSize.heightMm}mm " +
+                "offsets=${cleaned.offsetXMm},${cleaned.offsetYMm}mm",
         )
-        printerRepository.update(printer)
+        printerRepository.update(cleaned)
         haptics.perform(HapticEvent.Success)
         _messages.trySend(UiText.res(R.string.printers_settings_saved))
+        return null
     }
 
     /** Queries battery, firmware and paper sensor from the connected printer. */

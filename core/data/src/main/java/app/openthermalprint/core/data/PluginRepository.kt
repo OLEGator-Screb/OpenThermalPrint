@@ -51,7 +51,7 @@ class PluginRepository(context: Context) {
     }
 
     private fun persist(enabled: Set<String>) {
-        val normalized = DEFAULTS.keys.map { id -> PluginState(id, id in enabled) }
+        val normalized = PluginStateCodec.encode(enabled, DEFAULTS)
         val raw = runCatching { json.encodeToString(serializer, normalized) }.getOrNull()
         if (raw != null) prefs.edit().putString(KEY_ENABLED, raw).apply()
         _enabled.value = enabled
@@ -61,11 +61,7 @@ class PluginRepository(context: Context) {
         val raw = prefs.getString(KEY_ENABLED, null) ?: return DEFAULT_ENABLED
         val states = runCatching { json.decodeFromString(serializer, raw) }.getOrNull()
             ?: return DEFAULT_ENABLED
-        val stored = states.associate { it.id to it.enabled }
-        return DEFAULTS.mapNotNull { (id, default) ->
-            val on = stored[id] ?: default
-            if (on) id else null
-        }.toSet()
+        return PluginStateCodec.decode(states, DEFAULTS)
     }
 
     private companion object {
@@ -74,5 +70,36 @@ class PluginRepository(context: Context) {
         const val KEY_SETTINGS = "settings_json"
         val DEFAULTS: Map<String, Boolean> = emptyMap()
         val DEFAULT_ENABLED: Set<String> = DEFAULTS.filterValues { it }.keys
+    }
+}
+
+/**
+ * Serializes enabled plugin ids without dropping ids that are not in the defaults table.
+ * Ids present in [defaults] keep their explicit on/off state; unknown enabled ids are stored
+ * as enabled. Kept pure so persistence round-trips can be unit tested.
+ */
+internal object PluginStateCodec {
+    fun encode(enabled: Set<String>, defaults: Map<String, Boolean>): List<PluginState> {
+        val states = ArrayList<PluginState>(defaults.size + enabled.size)
+        defaults.keys.sorted().forEach { id ->
+            states += PluginState(id, id in enabled)
+        }
+        enabled.asSequence()
+            .filterNot { it in defaults }
+            .sorted()
+            .forEach { id -> states += PluginState(id, true) }
+        return states
+    }
+
+    fun decode(states: List<PluginState>, defaults: Map<String, Boolean>): Set<String> {
+        val stored = states.associate { it.id to it.enabled }
+        val enabled = linkedSetOf<String>()
+        defaults.forEach { (id, default) ->
+            if (stored[id] ?: default) enabled += id
+        }
+        stored.forEach { (id, on) ->
+            if (on && id !in defaults) enabled += id
+        }
+        return enabled
     }
 }

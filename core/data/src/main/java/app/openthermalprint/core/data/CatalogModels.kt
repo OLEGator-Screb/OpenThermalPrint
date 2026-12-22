@@ -324,7 +324,14 @@ object CatalogFormat {
         return runCatching {
             val uri = URI(trimmed)
             val scheme = uri.scheme?.lowercase()
-            (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
+            (scheme == "http" || scheme == "https") &&
+                !uri.isOpaque &&
+                !uri.host.isNullOrBlank() &&
+                uri.rawUserInfo == null &&
+                // Query and fragment would break relative artifact resolution against this base.
+                uri.rawQuery == null &&
+                uri.rawFragment == null &&
+                (uri.port == -1 || uri.port in 1..65535)
         }.getOrDefault(false)
     }
 
@@ -355,6 +362,9 @@ object CatalogFormat {
     fun isSafeRelativeUrl(relative: String): Boolean {
         if (relative.isBlank()) return false
         if (relative.startsWith("/") || relative.contains('\\') || relative.contains("://")) {
+            return false
+        }
+        if (relative.contains('?') || relative.contains('#') || relative.any { it.isISOControl() }) {
             return false
         }
         return relative.split('/').none { it.isEmpty() || it == "." || it == ".." }

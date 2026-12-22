@@ -55,19 +55,20 @@ object InkTemplateEngine {
     }
 
     private fun columnMajor(raster: RasterImage): ByteArray {
-        val out = ByteArray(raster.stride * 8 * raster.height)
-        var pos = 0
-        for (byteColumn in 0 until raster.stride) {
-            for (bit in 0..7) {
-                val x = byteColumn * 8 + bit
-                for (y in 0 until raster.height) {
-                    val black = x < raster.width && raster.isBlack(x, y)
-                    if (black) {
-                        val index = pos
-                        out[index] = (out[index].toInt() or (1 shl (7 - (y and 7)))).toByte()
+        val bands = (raster.height + 7) / 8
+        val out = ByteArray(raster.width * bands)
+        for (band in 0 until bands) {
+            val top = band * 8
+            val bandOffset = band * raster.width
+            for (x in 0 until raster.width) {
+                var column = 0
+                for (bit in 0..7) {
+                    val y = top + bit
+                    if (y < raster.height && raster.isBlack(x, y)) {
+                        column = column or (1 shl (7 - bit))
                     }
                 }
-                pos++
+                out[bandOffset + x] = column.toByte()
             }
         }
         return out

@@ -92,8 +92,9 @@ class PrinterRepository(context: Context) {
     }
 
     /**
-     * Merges printers from a JSON config file. Printers whose Bluetooth address is already
-     * saved are skipped; colliding ids are regenerated. Returns how many were added.
+     * Merges printers from a JSON config file. Printers pointing at an already saved endpoint
+     * (transport + address, plus port for TCP) are skipped, as are entries without an address;
+     * colliding ids are regenerated. Returns how many were added.
      */
     fun importConfig(uri: Uri): Int {
         val raw = appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
@@ -101,10 +102,11 @@ class PrinterRepository(context: Context) {
         } ?: throw IOException("Cannot read the selected file")
         val incoming = decodePrinters(raw)
         val merged = _printers.value.toMutableList()
-        val addresses = merged.map { it.address.lowercase() }.toMutableSet()
+        val endpoints = merged.mapTo(HashSet()) { PrinterRules.endpointKey(it) }
         var added = 0
-        incoming.forEach { printer ->
-            if (printer.address.isNotBlank() && !addresses.add(printer.address.lowercase())) {
+        incoming.forEach { rawPrinter ->
+            val printer = PrinterRules.sanitizeImported(rawPrinter) ?: return@forEach
+            if (!endpoints.add(PrinterRules.endpointKey(printer))) {
                 return@forEach
             }
             val id = if (merged.any { it.id == printer.id }) {

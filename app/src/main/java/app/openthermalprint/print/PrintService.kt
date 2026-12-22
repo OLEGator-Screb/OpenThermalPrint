@@ -17,12 +17,15 @@ import app.openthermalprint.core.data.PrintJobRepository
 import app.openthermalprint.core.logging.AppLog
 import app.openthermalprint.core.model.PrintJob
 import app.openthermalprint.core.model.PrintJobStatus
+import app.openthermalprint.core.model.TransportType
 import app.openthermalprint.core.printing.PrintEngine
 import app.openthermalprint.core.printing.PrintProgress
 import app.openthermalprint.core.printing.toPrintContent
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +43,9 @@ class PrintService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutex = Mutex()
     private var worker: Job? = null
+    private var rerunRequested = false
+    private var currentJobId: String? = null
+    private var currentJobExecution: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -47,7 +53,13 @@ class PrintService : Service() {
         when (intent?.action) {
             ACTION_CANCEL -> {
                 val id = intent.getStringExtra(EXTRA_JOB_ID)
-                if (id != null) jobs.cancel(id)
+                if (id != null) {
+                    jobs.cancel(id)
+                    cancelActive(id)
+                }
+                if (worker?.isActive != true && !jobs.hasActive() && jobs.nextQueued() == null) {
+                    stopSelf()
+                }
             }
             else -> ensureRunning()
         }
@@ -61,7 +73,12 @@ class PrintService : Service() {
     }
 
     private fun ensureRunning() {
-        if (worker?.isActive == true) return
+        if (worker?.isActive == true) {
+            // A start command arrived while the worker is finishing; make sure the drain loop
+            // rechecks the queue instead of stopping with a freshly queued job behind it.
+            rerunRequested = true
+            return
+        }
         if (!jobs.hasActive() && jobs.nextQueued() == null) {
             // Satisfy startForegroundService contract, then exit.
             startForegroundCompatPlaceholder()
@@ -70,18 +87,36 @@ class PrintService : Service() {
             return
         }
         startForegroundCompatPlaceholder()
-        worker = scope.launch { drain() }
+        worker = scope.launch {
+            try {
+                drain()
+            } finally {
+                worker = null
+            }
+        }
     }
 
     private suspend fun drain() {
         mutex.withLock {
             while (true) {
-                val job = jobs.nextQueued() ?: break
-                runJob(job)
+                rerunRequested = false
+                var job = jobs.nextQueued()
+                while (job != null) {
+                    runJob(job)
+                    job = jobs.nextQueued()
+                }
+                if (!rerunRequested || jobs.nextQueued() == null) break
             }
             stopForegroundCompat()
             stopSelf()
         }
+    }
+
+    private fun cancelActive(id: String) {
+        if (currentJobId != id) return
+        val execution = currentJobExecution ?: return
+        AppLog.i("PrintService", "cancelling active job id=$id")
+        execution.cancel(CancellationException("Cancelled by user"))
     }
 
     private fun startForegroundCompatPlaceholder() {
@@ -94,15 +129,7 @@ class PrintService : Service() {
             .setOnlyAlertOnce(true)
             .setProgress(0, 0, true)
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        startForegroundCompat(notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     }
 
     private suspend fun runJob(job: PrintJob) {
@@ -114,36 +141,75 @@ class PrintService : Service() {
                 "content=${content::class.simpleName}",
         )
         startForegroundCompat(job, 0, 0)
+        var failure: Throwable? = null
         try {
-            jobs.markRunning(job.id, PrintJobStatus.RENDERING)
-            engine.print(
-                printer = job.printer,
-                content = content,
-                onProgress = { progress ->
-                    when (progress) {
-                        PrintProgress.Preparing,
-                        PrintProgress.Connecting -> {
-                            jobs.markRunning(job.id, PrintJobStatus.RENDERING)
-                            notify(job, 0, 0)
-                        }
-                        is PrintProgress.Sending -> {
-                            jobs.markProgress(job.id, progress.sentBytes, progress.totalBytes)
-                            notify(job, progress.sentBytes, progress.totalBytes)
-                        }
-                        PrintProgress.Done -> Unit
-                    }
-                },
-            )
-            // If it was cancelled while sending, respect that.
-            val current = jobs.jobs.value.firstOrNull { it.id == job.id }
-            if (current?.status == PrintJobStatus.CANCELLED) {
-                AppLog.w("PrintService", "job cancelled id=${job.id} after sending")
+            val started = jobs.markRunning(job.id, PrintJobStatus.RENDERING)
+            if (started?.status != PrintJobStatus.RENDERING) {
+                AppLog.w("PrintService", "job cancelled before start id=${job.id}")
                 notifyResult(job, done = false, cancelled = true)
-            } else {
-                jobs.markDone(job.id)
-                AppLog.i("PrintService", "job done id=${job.id} printer=\"${job.printer.name}\"")
-                notifyResult(job, done = true)
+                return
             }
+            val execution = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    engine.print(
+                        printer = job.printer,
+                        content = content,
+                        onProgress = { progress ->
+                            when (progress) {
+                                PrintProgress.Preparing,
+                                PrintProgress.Connecting -> {
+                                    jobs.markRunning(job.id, PrintJobStatus.RENDERING)
+                                    notify(job, 0, 0)
+                                }
+                                is PrintProgress.Sending -> {
+                                    jobs.markProgress(job.id, progress.sentBytes, progress.totalBytes)
+                                    notify(job, progress.sentBytes, progress.totalBytes)
+                                }
+                                PrintProgress.Done -> Unit
+                            }
+                        },
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    failure = e
+                }
+            }
+            currentJobId = job.id
+            currentJobExecution = execution
+            try {
+                execution.start()
+                execution.join()
+            } finally {
+                if (currentJobExecution === execution) {
+                    currentJobExecution = null
+                    currentJobId = null
+                }
+            }
+            val current = jobs.jobs.value.firstOrNull { it.id == job.id }
+            val error = failure
+            when {
+                current?.status == PrintJobStatus.CANCELLED || execution.isCancelled -> {
+                    AppLog.w("PrintService", "job cancelled id=${job.id}")
+                    notifyResult(job, done = false, cancelled = true)
+                }
+                error != null -> {
+                    AppLog.e(
+                        "PrintService",
+                        "job failed id=${job.id} printer=\"${job.printer.name}\"",
+                        error,
+                    )
+                    jobs.markFailed(job.id, error.message ?: error::class.simpleName.orEmpty())
+                    notifyResult(job, done = false)
+                }
+                else -> {
+                    jobs.markDone(job.id)
+                    AppLog.i("PrintService", "job done id=${job.id} printer=\"${job.printer.name}\"")
+                    notifyResult(job, done = true)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             val current = jobs.jobs.value.firstOrNull { it.id == job.id }
             if (current?.status == PrintJobStatus.CANCELLED) {
@@ -159,14 +225,35 @@ class PrintService : Service() {
 
     private fun startForegroundCompat(job: PrintJob, sent: Int, total: Int) {
         val notification = buildNotification(job, sent, total)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val type = if (job.printer.transport == TransportType.TCP) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        }
+        startForegroundCompat(notification, type)
+    }
+
+    private fun startForegroundCompat(notification: Notification, type: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification)
+            return
+        }
+        try {
+            startForeground(NOTIFICATION_ID, notification, type)
+        } catch (error: SecurityException) {
+            if (type == ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) throw error
+            // connectedDevice needs a granted Bluetooth/network permission on Android 14+.
+            // Fall back to dataSync so a denied prerequisite never crashes the print process.
+            AppLog.w(
+                "PrintService",
+                "Foreground type $type not permitted; falling back to dataSync",
+                error,
+            )
             startForeground(
                 NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
         }
     }
 
@@ -276,6 +363,19 @@ class PrintService : Service() {
                 context.startForegroundService(intent)
             } else {
                 context.startService(intent)
+            }
+        }
+
+        /** Delivers a cancel request to the running service so an active transfer is aborted. */
+        fun cancel(context: Context, jobId: String) {
+            val intent = Intent(context, PrintService::class.java).apply {
+                action = ACTION_CANCEL
+                putExtra(EXTRA_JOB_ID, jobId)
+            }
+            try {
+                context.startService(intent)
+            } catch (error: RuntimeException) {
+                AppLog.w("PrintService", "cancel intent could not be delivered job=$jobId", error)
             }
         }
     }

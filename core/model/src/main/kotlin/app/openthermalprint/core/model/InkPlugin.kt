@@ -41,7 +41,7 @@ data class InkProfile(
 data class InkPluginPack(
     val manifest: InkPluginManifest,
     val profiles: List<InkProfile>,
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
 ) {
     fun driverId(profile: InkProfile): String =
         Drivers.templateDriverId(manifest.id, profile.id, profile.paperWidthDots)

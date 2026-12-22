@@ -31,7 +31,9 @@ class ServicePrintDispatcher @Inject constructor(
     override fun cancel(jobId: String) {
         AppLog.i("PrintDispatcher", "cancel requested job=$jobId")
         jobs.cancel(jobId)
-        // Service observes queue state on next loop; for active job we mark cancelled.
+        // Always notify the service: the job may have started between reading its status and
+        // marking it cancelled, and an active transfer must be aborted immediately.
+        PrintService.cancel(context, jobId)
     }
 
     override fun resume() {

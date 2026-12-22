@@ -283,6 +283,11 @@ class CatalogFormatTest {
         assertFalse(CatalogFormat.isValidBaseUrl("ftp://example.com"))
         assertFalse(CatalogFormat.isValidBaseUrl("file:///sdcard/index.json"))
         assertFalse(CatalogFormat.isValidBaseUrl("not a url"))
+        assertFalse(CatalogFormat.isValidBaseUrl("https://example.com/repo?mirror=1"))
+        assertFalse(CatalogFormat.isValidBaseUrl("https://example.com/repo#section"))
+        assertFalse(CatalogFormat.isValidBaseUrl("https://user:pass@example.com/repo"))
+        assertFalse(CatalogFormat.isValidBaseUrl("https://example.com:0/repo"))
+        assertFalse(CatalogFormat.isValidBaseUrl("https://example.com:99999/repo"))
 
         assertTrue(CatalogFormat.isSafeRelativeUrl("official/a/a-1.0.0.apk"))
         assertFalse(CatalogFormat.isSafeRelativeUrl("../a.apk"))
@@ -291,6 +296,9 @@ class CatalogFormatTest {
         assertFalse(CatalogFormat.isSafeRelativeUrl("/a.apk"))
         assertFalse(CatalogFormat.isSafeRelativeUrl("a\\b.apk"))
         assertFalse(CatalogFormat.isSafeRelativeUrl(""))
+        assertFalse(CatalogFormat.isSafeRelativeUrl("a.zip?download=1"))
+        assertFalse(CatalogFormat.isSafeRelativeUrl("a.zip#frag"))
+        assertFalse(CatalogFormat.isSafeRelativeUrl("a\u0000b.zip"))
 
         assertEquals(
             "http://10.0.2.2:8000/index-official.json",
@@ -328,6 +336,12 @@ class CatalogFormatTest {
             CatalogFormat.normalizeCatalogSources(
                 List(CatalogFormat.MAX_CATALOG_SOURCES + 1) { "https://example.com/$it/" },
             )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CatalogFormat.normalizeCatalogSources(listOf("https://example.com/repo?mirror=1"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CatalogFormat.resolveCatalogUrl("https://example.com/repo?mirror=1", "index.json")
         }
     }
 

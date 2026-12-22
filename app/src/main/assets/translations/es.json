@@ -385,6 +385,7 @@
     "printers_paired": "Emparejada",
     "printers_permission_denied": "Se necesita permiso de Bluetooth para buscar impresoras",
     "printers_port": "Puerto",
+    "printers_port_invalid": "Introduce un puerto TCP del 1 al 65535",
     "printers_print_failed": "Error de impresión: %1$s",
     "printers_protocol_apk_plugin": "Plugin APK",
     "printers_protocol_pack": "Paquete de protocolo",

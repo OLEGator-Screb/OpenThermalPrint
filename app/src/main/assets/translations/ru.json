@@ -385,6 +385,7 @@
     "printers_paired": "Сопряжён",
     "printers_permission_denied": "Для поиска принтеров нужно разрешение на Bluetooth",
     "printers_port": "Порт",
+    "printers_port_invalid": "Введите TCP-порт от 1 до 65535",
     "printers_print_failed": "Ошибка печати: %1$s",
     "printers_protocol_apk_plugin": "APK-плагин",
     "printers_protocol_pack": "Пакет протоколов",

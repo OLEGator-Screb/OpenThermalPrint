@@ -103,6 +103,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openthermalprint.core.data.PrinterRules
 import app.openthermalprint.core.designsystem.EmptyState
 import app.openthermalprint.core.haptics.HapticEvent
 import app.openthermalprint.core.haptics.LocalHaptics
@@ -163,6 +164,8 @@ fun PrintersScreen(
     var showModels by remember { mutableStateOf(false) }
     var printerToDelete by remember { mutableStateOf<PrinterConfig?>(null) }
     var printerToEdit by remember { mutableStateOf<PrinterConfig?>(null) }
+    var addFormError by remember { mutableStateOf<UiText?>(null) }
+    var editFormError by remember { mutableStateOf<UiText?>(null) }
 
     val strings = LocalStrings.current
     val resources = LocalContext.current.resources
@@ -334,6 +337,7 @@ fun PrintersScreen(
                             addPrefill = null
                             initialDriver = null
                             addMode = AddMode.AUTO
+                            addFormError = null
                             showAddDialog = true
                         },
                     )
@@ -345,6 +349,7 @@ fun PrintersScreen(
                             addPrefill = null
                             initialDriver = null
                             addMode = AddMode.MODEL
+                            addFormError = null
                             showAddDialog = true
                         },
                     )
@@ -364,6 +369,7 @@ fun PrintersScreen(
                             addPrefill = null
                             initialDriver = null
                             addMode = AddMode.MANUAL
+                            addFormError = null
                             showAddDialog = true
                         },
                     )
@@ -410,6 +416,7 @@ fun PrintersScreen(
                         batteryDisplay = batteryDisplay,
                         onSettings = {
                             haptics.perform(HapticEvent.Pick)
+                            editFormError = null
                             printerToEdit = printer
                         },
                         onDelete = {
@@ -439,6 +446,7 @@ fun PrintersScreen(
                 addPrefill = null
                 initialDriver = model.driverId
                 addMode = AddMode.MODEL
+                addFormError = null
                 showAddDialog = true
             },
         )
@@ -452,22 +460,28 @@ fun PrintersScreen(
             discovered = state.discovered,
             extraModels = extraModels,
             scanning = state.scanning,
+            errorText = addFormError?.resolveWith(resources, strings),
             onScan = { startScan() },
-            onDismiss = { showAddDialog = false },
+            onDismiss = {
+                addFormError = null
+                showAddDialog = false
+            },
             onConfirm = { name, address, transport, driverId, labelSize, port, maxWidthMm, maxHeightMm ->
-                if (
-                    viewModel.addPrinter(
-                        name = name,
-                        address = address,
-                        transport = transport,
-                        driverId = driverId,
-                        labelSize = labelSize,
-                        port = port,
-                        labelMaxWidthMm = maxWidthMm,
-                        labelMaxHeightMm = maxHeightMm,
-                    )
-                ) {
+                val error = viewModel.addPrinter(
+                    name = name,
+                    address = address,
+                    transport = transport,
+                    driverId = driverId,
+                    labelSize = labelSize,
+                    port = port,
+                    labelMaxWidthMm = maxWidthMm,
+                    labelMaxHeightMm = maxHeightMm,
+                )
+                if (error == null) {
+                    addFormError = null
                     showAddDialog = false
+                } else {
+                    addFormError = error
                 }
             },
         )
@@ -484,12 +498,21 @@ fun PrintersScreen(
             status = state.status.takeIf { state.statusPrinterId == printer.id },
             statusBusy = state.statusBusy && state.statusPrinterId == printer.id,
             statusError = state.statusError.takeIf { state.statusPrinterId == printer.id },
+            errorText = editFormError?.resolveWith(resources, strings),
             onQueryStatus = { candidate -> startStatusQuery(candidate) },
-            onDismiss = { printerToEdit = null },
+            onDismiss = {
+                editFormError = null
+                printerToEdit = null
+            },
             onTest = { candidate -> startTestPrint(candidate) },
             onSave = { updated ->
-                viewModel.updatePrinter(updated)
-                printerToEdit = null
+                val error = viewModel.updatePrinter(updated)
+                if (error == null) {
+                    editFormError = null
+                    printerToEdit = null
+                } else {
+                    editFormError = error
+                }
             },
         )
     }
@@ -684,6 +707,7 @@ private fun AddPrinterDialog(
     discovered: List<DiscoveredPrinter>,
     extraModels: List<PrinterModel>,
     scanning: Boolean,
+    errorText: String?,
     onScan: () -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (
@@ -714,6 +738,8 @@ private fun AddPrinterDialog(
     var maxHeightText by remember { mutableStateOf(LabelSize.MAX_HEIGHT_MM.toString()) }
     var maxWidthTouched by remember { mutableStateOf(false) }
     val headWidthMm = Drivers.paperWidthDots(driverId) / DOTS_PER_MM
+    val portInvalid = transport == TransportType.TCP &&
+        port.toIntOrNull()?.let { PrinterRules.isValidPort(it) } != true
     val effectiveMaxWidth = maxWidthText.toIntOrNull()
         ?.takeIf { it >= LabelSize.MIN_WIDTH_MM }
         ?: headWidthMm
@@ -725,8 +751,8 @@ private fun AddPrinterDialog(
     }
     var manufacturer by remember {
         mutableStateOf(
-            PrinterModels.fromDriver(driverId)?.manufacturer
-                ?.takeIf { it != PrinterManufacturer.GENERIC }
+            PrinterModels.manufacturerFor(driverId)
+                .takeIf { it != PrinterManufacturer.GENERIC }
                 ?: PrinterManufacturer.PHOMEMO,
         )
     }
@@ -772,6 +798,13 @@ private fun AddPrinterDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (errorText != null) {
+                    Text(
+                        text = errorText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 if (mode != AddMode.MANUAL) {
                     OutlinedButton(onClick = onScan, enabled = !scanning) {
                         if (scanning) {
@@ -817,10 +850,12 @@ private fun AddPrinterDialog(
                                         } else {
                                             PrinterModels.models(item)
                                         }
-                                        candidates.firstOrNull()?.let {
-                                            driverId = it.driverId
+                                        if (candidates.none { it.driverId == driverId }) {
+                                            candidates.firstOrNull()?.let {
+                                                driverId = it.driverId
+                                                labelSize = LabelSize.ROLL
+                                            }
                                         }
-                                        labelSize = LabelSize.ROLL
                                     },
                                     label = { Text(manufacturerLabel(item)) },
                                 )
@@ -968,6 +1003,12 @@ private fun AddPrinterDialog(
                             onValueChange = { port = it.filter(Char::isDigit).take(5) },
                             label = { Text(tr(R.string.printers_port)) },
                             singleLine = true,
+                            isError = portInvalid,
+                            supportingText = if (portInvalid) {
+                                { Text(tr(R.string.printers_port_invalid)) }
+                            } else {
+                                null
+                            },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -1073,7 +1114,7 @@ private fun AddPrinterDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = address.isNotBlank(),
+                enabled = address.isNotBlank() && !portInvalid,
                 onClick = {
                     val maxWidth = effectiveMaxWidth
                     val maxHeight = effectiveMaxHeight
@@ -1397,6 +1438,7 @@ private fun PrinterSettingsDialog(
     status: PrinterStatus?,
     statusBusy: Boolean,
     statusError: String?,
+    errorText: String?,
     onQueryStatus: (PrinterConfig) -> Unit,
     onDismiss: () -> Unit,
     onTest: (PrinterConfig) -> Unit,
@@ -1408,8 +1450,8 @@ private fun PrinterSettingsDialog(
     var port by remember(printer.id) { mutableStateOf(printer.port.toString()) }
     var manufacturer by remember(printer.id) {
         mutableStateOf(
-            PrinterModels.fromDriver(printer.driverId)?.manufacturer
-                ?.takeIf { it != PrinterManufacturer.GENERIC }
+            PrinterModels.manufacturerFor(printer.driverId)
+                .takeIf { it != PrinterManufacturer.GENERIC }
                 ?: PrinterManufacturer.PHOMEMO,
         )
     }
@@ -1429,6 +1471,8 @@ private fun PrinterSettingsDialog(
         mutableStateOf(printer.maxLabelHeightMm.toString())
     }
     val driverMaxWidthMm = Drivers.paperWidthDots(driverId) / DOTS_PER_MM
+    val portInvalid = transport == TransportType.TCP &&
+        port.toIntOrNull()?.let { PrinterRules.isValidPort(it) } != true
     val effectiveMaxWidth = maxWidthText.toIntOrNull()
         ?.takeIf { it >= LabelSize.MIN_WIDTH_MM }
         ?: driverMaxWidthMm
@@ -1520,6 +1564,13 @@ private fun PrinterSettingsDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (errorText != null) {
+                    Text(
+                        text = errorText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -1551,6 +1602,12 @@ private fun PrinterSettingsDialog(
                         onValueChange = { port = it.filter(Char::isDigit).take(5) },
                         label = { Text(tr(R.string.printers_port)) },
                         singleLine = true,
+                        isError = portInvalid,
+                        supportingText = if (portInvalid) {
+                            { Text(tr(R.string.printers_port_invalid)) }
+                        } else {
+                            null
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -1575,9 +1632,15 @@ private fun PrinterSettingsDialog(
                                 selected = manufacturer == item,
                                 onClick = {
                                     manufacturer = item
-                                    (if (item == PrinterManufacturer.PLUGIN) extraModels else PrinterModels.models(item))
-                                        .firstOrNull()?.let {
-                                        selectDriver(it.driverId)
+                                    val candidates = if (item == PrinterManufacturer.PLUGIN) {
+                                        extraModels
+                                    } else {
+                                        PrinterModels.models(item)
+                                    }
+                                    if (candidates.none { it.driverId == driverId }) {
+                                        candidates.firstOrNull()?.let {
+                                            selectDriver(it.driverId)
+                                        }
                                     }
                                 },
                                 label = { Text(manufacturerLabel(item)) },
@@ -1709,7 +1772,7 @@ private fun PrinterSettingsDialog(
                 if (Drivers.usesPhomemoProtocol(driverId) || Drivers.usesNiimbotProtocol(driverId)) {
                     OutlinedButton(
                         onClick = { onQueryStatus(current()) },
-                        enabled = !statusBusy,
+                        enabled = !statusBusy && !portInvalid,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         if (statusBusy) {
@@ -1835,7 +1898,7 @@ private fun PrinterSettingsDialog(
                 }
                 OutlinedButton(
                     onClick = { onTest(current()) },
-                    enabled = !busy,
+                    enabled = !busy && !portInvalid,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(
@@ -1855,7 +1918,10 @@ private fun PrinterSettingsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(current()) }) {
+            TextButton(
+                enabled = !portInvalid,
+                onClick = { onSave(current()) },
+            ) {
                 Text(tr(R.string.printers_save))
             }
         },

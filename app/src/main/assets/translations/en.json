@@ -385,6 +385,7 @@
     "printers_paired": "Paired",
     "printers_permission_denied": "Bluetooth permission is required to find printers",
     "printers_port": "Port",
+    "printers_port_invalid": "Enter a TCP port from 1 to 65535",
     "printers_print_failed": "Print failed: %1$s",
     "printers_protocol_apk_plugin": "APK plugin",
     "printers_protocol_pack": "Protocol pack",

@@ -403,7 +403,17 @@ class CatalogRepository(context: Context) {
                 json.decodeFromString(stringListSerializer, raw)
             }.getOrNull()
             if (decoded != null) {
-                return runCatching { CatalogFormat.normalizeCatalogSources(decoded) }.getOrDefault(emptyList())
+                val normalized = runCatching { CatalogFormat.normalizeCatalogSources(decoded) }.getOrNull()
+                if (normalized != null) return normalized
+                // Salvage valid entries if one saved source became invalid (for example after
+                // stricter URL validation), instead of silently hiding all catalog sources.
+                val salvaged = decoded.mapNotNull { candidate ->
+                    candidate.trim()
+                        .takeIf { CatalogFormat.isValidBaseUrl(it) }
+                        ?.let { CatalogFormat.normalizeBaseUrl(it) }
+                }.distinctBy { it.trimEnd('/').lowercase() }
+                    .take(CatalogFormat.MAX_CATALOG_SOURCES)
+                if (salvaged.isNotEmpty()) return salvaged
             }
         }
         val legacy = prefs.getString(legacyKey, null)

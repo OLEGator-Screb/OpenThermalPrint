@@ -16,6 +16,7 @@
     <string name="printers_transport_ble">Bluetooth LE</string>
     <string name="printers_transport_tcp">TCP</string>
     <string name="printers_port">Port</string>
+    <string name="printers_port_invalid">Enter a TCP port from 1 to 65535</string>
     <string name="printers_address_tcp">Host</string>
     <string name="printers_manufacturer_tspl">TSPL</string>
     <string name="printers_manufacturer_cpcl">CPCL</string>

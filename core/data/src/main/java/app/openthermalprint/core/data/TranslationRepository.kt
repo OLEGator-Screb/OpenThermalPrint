@@ -181,7 +181,7 @@ class TranslationRepository(context: Context) {
         private val BUNDLED_PACKS = listOf("ru.json", "es.json", "de.json")
 
         /** Bump when the bundled JSON packs or the extracted string set change. */
-        private const val BUNDLED_REVISION = "26"
+        private const val BUNDLED_REVISION = "27"
         private val KEY_REGEX = Regex("^[a-z][a-z0-9_]*$")
         private const val MAX_PACK_BYTES = 2 * 1024 * 1024
         private const val MAX_STRINGS = 1000

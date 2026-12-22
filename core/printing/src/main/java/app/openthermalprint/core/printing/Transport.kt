@@ -25,8 +25,12 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.min
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -65,7 +69,7 @@ class SppTransport(private val device: BluetoothDevice) : PrinterTransport {
 
     private var socket: android.bluetooth.BluetoothSocket? = null
 
-    override suspend fun connect() = withContext(Dispatchers.IO) {
+    override suspend fun connect() {
         val address = runCatching { device.address }.getOrDefault("?")
         val name = runCatching { device.name }.getOrNull().orEmpty()
         AppLog.i("SppTransport", "connect start device=$address name=\"$name\"")
@@ -102,7 +106,7 @@ class SppTransport(private val device: BluetoothDevice) : PrinterTransport {
         delay(120)
     }
 
-    private fun connectSocket(
+    private suspend fun connectSocket(
         candidate: android.bluetooth.BluetoothSocket?,
         label: String,
     ): android.bluetooth.BluetoothSocket? {
@@ -111,9 +115,14 @@ class SppTransport(private val device: BluetoothDevice) : PrinterTransport {
             return null
         }
         return try {
-            candidate.connect()
+            cancellableBlockingIo(onCancel = { runCatching { candidate.close() } }) {
+                candidate.connect()
+            }
             AppLog.i("SppTransport", "$label socket connected")
             candidate
+        } catch (e: CancellationException) {
+            runCatching { candidate.close() }
+            throw e
         } catch (e: IOException) {
             AppLog.w("SppTransport", "$label socket connect failed: ${e.message}", e)
             runCatching { candidate.close() }
@@ -129,7 +138,7 @@ class SppTransport(private val device: BluetoothDevice) : PrinterTransport {
         method.invoke(device, 1) as? android.bluetooth.BluetoothSocket
     }.getOrNull()
 
-    override suspend fun write(bytes: ByteArray, onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+    override suspend fun write(bytes: ByteArray, onProgress: (Int) -> Unit) {
         val s = socket ?: throw IOException("Printer is not connected")
         val out = s.outputStream
         val startedAt = System.currentTimeMillis()
@@ -138,8 +147,11 @@ class SppTransport(private val device: BluetoothDevice) : PrinterTransport {
         try {
             while (sent < bytes.size) {
                 val count = min(CHUNK, bytes.size - sent)
-                out.write(bytes, sent, count)
-                out.flush()
+                val offset = sent
+                cancellableBlockingIo(onCancel = { runCatching { s.close() } }) {
+                    out.write(bytes, offset, count)
+                    out.flush()
+                }
                 sent += count
                 chunks++
                 onProgress(sent)
@@ -266,6 +278,7 @@ class BleTransport(
         ) {
             val continuation = writeContinuation ?: return
             writeContinuation = null
+            if (!continuation.isActive) return
             if (status == android.bluetooth.BluetoothGatt.GATT_SUCCESS) {
                 continuation.resume(Unit)
             } else {
@@ -363,14 +376,26 @@ class BleTransport(
                 val g = try {
                     device.connectGatt(appContext, false, callback, BluetoothDevice.TRANSPORT_LE)
                 } catch (e: Exception) {
-                    continuation.resumeWithException(IOException("BLE connection failed: ${e.message}", e))
+                    connectContinuation = null
+                    if (continuation.isActive) {
+                        continuation.resumeWithException(IOException("BLE connection failed: ${e.message}", e))
+                    }
                     return@suspendCancellableCoroutine
                 }
                 if (g == null) {
-                    continuation.resumeWithException(IOException("BLE connection failed"))
+                    connectContinuation = null
+                    if (continuation.isActive) {
+                        continuation.resumeWithException(IOException("BLE connection failed"))
+                    }
                     return@suspendCancellableCoroutine
                 }
                 gatt = g
+                if (!continuation.isActive) {
+                    // Cancelled while connectGatt was still starting.
+                    runCatching { g.disconnect() }
+                    runCatching { g.close() }
+                    gatt = null
+                }
             }
             AppLog.i(
                 "BleTransport",
@@ -378,6 +403,8 @@ class BleTransport(
             )
             delay(150) // let the printer settle before the first write
         } catch (error: Throwable) {
+            connectContinuation = null
+            closeQuietly()
             AppLog.e(
                 "BleTransport",
                 "connect failed device=$address elapsedMs=${System.currentTimeMillis() - startedAt}",
@@ -521,12 +548,17 @@ class BleTransport(
                 @Suppress("DEPRECATION")
                 g.writeCharacteristic(ch)
             } catch (e: Exception) {
-                continuation.resumeWithException(IOException("BLE write failed: ${e.message}", e))
+                if (writeContinuation === continuation) writeContinuation = null
+                if (continuation.isActive) {
+                    continuation.resumeWithException(IOException("BLE write failed: ${e.message}", e))
+                }
                 return@suspendCancellableCoroutine
             }
             if (!started) {
-                writeContinuation = null
-                continuation.resumeWithException(IOException("BLE write failed"))
+                if (writeContinuation === continuation) writeContinuation = null
+                if (continuation.isActive) {
+                    continuation.resumeWithException(IOException("BLE write failed"))
+                }
             }
         }
     }
@@ -622,21 +654,27 @@ class TcpTransport(
 
     private var socket: Socket? = null
 
-    override suspend fun connect() = withContext(Dispatchers.IO) {
+    override suspend fun connect() {
         AppLog.i("TcpTransport", "connect start host=$host:$port")
+        val s = Socket()
         try {
-            val s = Socket()
-            s.connect(InetSocketAddress(host, port), 10_000)
-            s.soTimeout = 10_000
+            cancellableBlockingIo(onCancel = { runCatching { s.close() } }) {
+                s.connect(InetSocketAddress(host, port), 10_000)
+                s.soTimeout = 10_000
+            }
             socket = s
             AppLog.i("TcpTransport", "connected host=$host:$port")
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            runCatching { s.close() }
+            throw e
+        } catch (e: Exception) {
+            runCatching { s.close() }
             AppLog.e("TcpTransport", "connect failed host=$host:$port", e)
             throw IOException("TCP connection failed: ${e.message}", e)
         }
     }
 
-    override suspend fun write(bytes: ByteArray, onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+    override suspend fun write(bytes: ByteArray, onProgress: (Int) -> Unit) {
         val s = socket ?: throw IOException("Printer is not connected")
         val out = s.getOutputStream()
         val startedAt = System.currentTimeMillis()
@@ -644,8 +682,11 @@ class TcpTransport(
         try {
             while (sent < bytes.size) {
                 val count = min(4096, bytes.size - sent)
-                out.write(bytes, sent, count)
-                out.flush()
+                val offset = sent
+                cancellableBlockingIo(onCancel = { runCatching { s.close() } }) {
+                    out.write(bytes, offset, count)
+                    out.flush()
+                }
                 sent += count
                 onProgress(sent)
             }
@@ -674,6 +715,30 @@ class TcpTransport(
         runCatching { socket?.close() }
         socket = null
         AppLog.d("TcpTransport", "closed")
+    }
+}
+
+/** Shared IO scope for blocking socket operations that must be abortable via [onCancel]. */
+private val transportIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+/**
+ * Runs a blocking socket operation off the main thread. Cancelling the calling coroutine closes
+ * the socket via [onCancel] so a blocked connect/write returns immediately instead of hanging
+ * until its timeout.
+ */
+private suspend fun <T> cancellableBlockingIo(
+    onCancel: () -> Unit,
+    block: () -> T,
+): T = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation { runCatching { onCancel() } }
+    transportIoScope.launch {
+        val result = runCatching(block)
+        if (continuation.isActive) {
+            result.fold(
+                onSuccess = { continuation.resume(it) },
+                onFailure = { continuation.resumeWithException(it) },
+            )
+        }
     }
 }
 

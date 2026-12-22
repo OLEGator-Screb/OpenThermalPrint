@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -44,8 +45,12 @@ class CatalogApkInstaller(context: Context) {
         check(info.packageName == entry.packageName) {
             "APK package '${info.packageName}' does not match '${entry.packageName}'"
         }
-        val actualSigner = signerSha256(info)
+        val signers = signingCertificates(info)
             ?: error("Downloaded APK is not signed")
+        check(signers.size == 1) {
+            "Downloaded APK has multiple signing certificates"
+        }
+        val actualSigner = signerSha256(signers.single())
         check(actualSigner == expectedSigner) {
             "APK signing certificate ${actualSigner.take(16)}… does not match the catalog " +
                 "fingerprint ${expectedSigner.take(16)}…"
@@ -94,14 +99,17 @@ class CatalogApkInstaller(context: Context) {
         return appContext.packageManager.getPackageArchiveInfo(file.absolutePath, flags)
     }
 
-    private fun signerSha256(info: PackageInfo): String? {
-        val certificate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val signers = info.signingInfo?.apkContentsSigners
-            signers?.firstOrNull()
+    private fun signingCertificates(info: PackageInfo): Array<Signature>? {
+        val certificates = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.apkContentsSigners
         } else {
             @Suppress("DEPRECATION")
-            info.signatures?.firstOrNull()
-        } ?: return null
+            info.signatures
+        }
+        return certificates?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun signerSha256(certificate: Signature): String {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest(certificate.toByteArray())
         return digest.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
