@@ -8,6 +8,9 @@
   <a href="https://github.com/OLEGator-Screb/OpenThermalPrint/releases">
     <img src="https://img.shields.io/badge/Releases-Download%20APK-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Download OpenThermalPrint releases">
   </a>
+  <a href="https://sqroot.tech/projects/OpenThermalPrint/">
+    <img src="https://img.shields.io/badge/Website-OpenThermalPrint-4f8cff?style=for-the-badge&logo=googlechrome&logoColor=white" alt="OpenThermalPrint website">
+  </a>
 </p>
 
 OpenThermalPrint is an Android app for printing labels, receipts, and images on thermal
@@ -15,6 +18,7 @@ printers. It uses Material 3, supports Bluetooth Classic (SPP), Bluetooth LE, an
 includes a WYSIWYG label editor, and can be extended with printer protocol packs, APK
 plugins, and custom translations.
 
+- Website: [sqroot.tech/projects/OpenThermalPrint](https://sqroot.tech/projects/OpenThermalPrint/) ([English](https://sqroot.tech/projects/OpenThermalPrint/en/))
 - Application ID: `app.openthermalprint` (debug: `app.openthermalprint.debug`)
 - [Developer guide](DEVELOPERS.md) — plugins, protocol packs, build and tests
 - [Plugin and protocol-pack reference](docs/PLUGINS.md)
@@ -31,11 +35,13 @@ offers in Phomemo app.
 
 ## Screenshots
 
-| **Print** | **Printers** |
+| **Supported printers** | **Label editor** |
 |---|---|
-| <img src="docs/screenshots/print.png" width="260" alt="Print screen with a finished label"> | <img src="docs/screenshots/printers.png" width="260" alt="Saved printers screen"> |
-| **Label editor** | **Plugins** |
-| <img src="docs/screenshots/editor.png" width="260" alt="Label editor before adding elements"> | <img src="docs/screenshots/plugins.png" width="260" alt="Plugins and protocol packs screen"> |
+| <img src="docs/screenshots/models.png" width="260" alt="Supported printers picker with Tested and Untested badges"> | <img src="docs/screenshots/editor.png" width="260" alt="Label editor with Add text, Codes and Photo or SVG buttons"> |
+| **Add code** | **Labels catalog** |
+| <img src="docs/screenshots/codes.png" width="260" alt="Add code sheet with QR code, CODE 128, EAN-13 and CODE 39"> | <img src="docs/screenshots/labels.png" width="260" alt="Labels catalog with Labels, Borders, Shapes and Icons tabs"> |
+| **Borders** | **Icons** |
+| <img src="docs/screenshots/borders.png" width="260" alt="Labels catalog Borders tab"> | <img src="docs/screenshots/icons.png" width="260" alt="Labels catalog Icons tab"> |
 
 ## Supported printers
 
@@ -44,13 +50,22 @@ offers in Phomemo app.
 - **Phomemo M220**
 - **Niimbot B21S**
 
-### Implemented, but still needs hardware testing
+### Built-in model catalog
 
-- **Phomemo** M110 / M120 / M200, M221
-- **Niimbot** B1 / B21 / B2, D11 / D11S, D110
-- **Cat / Meow** GB01, GB02, MX06, and similar models
-- **ESC/POS** 58 mm and 80 mm
-- **TSPL** and **CPCL**
+The built-in catalog includes **195+ models across 12+ families**. Models verified on
+real hardware are marked **Tested**; the rest are marked **Untested** and still need
+device testing:
+
+- **Phomemo** — M110 / M120, M200, M221, M02 / M02S / M02X, T02, A30, D30 / D35 / D50, Q30, M03, M04S, P12
+- **Niimbot** — B1 / B21 / B2, D11 / D11S, D110, D101, B18, B3S, B21 Pro, B1 Pro, H1S, D110M
+- **Cat / Meow** — GB01, GB02, GB03, GT01, MX05 / MX06, MX10, and similar models
+- **V5** — V5G (MX05 / MX06 / MX10), V5X / MXW01, V5C
+- **Luck** — Luck PPA2 / A2H, Qirui Q1 / Q2, Luck A4, DP-L1S / C&Co 3128
+- **Marklife** — L11 / S8, X2 / M60, P50 / P50S / D50 / P80 / T3
+- **PeriPage** — A6, A6+, A40, A40+
+- **ToPrint / Eleph** — HPRT ESC, TSPL, P1 / P2 / P5 / P11 / YHK, Eleph ESC / TSPL
+- **Funny LX / InstaPrint / YK Astra** — LX-D01–LX-D08, CorePrint CTP-500, P1, Orgstra S001, XEasyLabel HP6-C
+- **ESC/POS, TSPL, CPCL** — 58 mm and 80 mm
 
 If you have one of these printers, test reports and protocol dumps are very welcome.
 
@@ -63,6 +78,13 @@ Connection options:
 You can add a printer manually, pick it from the built-in model catalog, or scan for
 nearby devices. When a device name matches a known model, the app selects the driver
 automatically.
+
+## Catalogs and plugins
+
+- Plugin catalog with official and community sources: ZIP protocol packs and APK plugins
+- Labels catalog with **Labels / Borders / Shapes / Icons** tabs, search, filters, and
+  previews; install a whole label or individual blocks into the open label
+- Settings → **Catalog sources** lets you add or replace HTTPS repositories
 
 ## Printing and printer status
 
@@ -77,7 +99,8 @@ automatically.
 
 ## Label editor
 
-- Text, QR codes, barcodes (CODE 128, EAN-13, CODE 39), photos, and SVG
+- Text, QR codes, barcodes (CODE 128, EAN-13, CODE 39), photos, and SVG — the **Codes**
+  button opens one sheet for QR and all barcode formats
 - Drag elements and resize them with handles or a two-finger pinch gesture
 - Rotate elements to any angle from 0° to 359°
 - 90° rotation button, fine-angle slider, and ±15° / ±45° steps
@@ -97,7 +120,7 @@ automatically.
 - `BLUETOOTH_CONNECT` — printing and reading printer status
 - `BLUETOOTH_SCAN` — finding printers
 - `ACCESS_FINE_LOCATION` — Bluetooth scanning on Android 11 and below
-- `INTERNET` — downloading Google Fonts only
+- `INTERNET` — Google Fonts, catalog downloads, and update checks
 - `POST_NOTIFICATIONS` — print-job notifications
 
 ## Limitations

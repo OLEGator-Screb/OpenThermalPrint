@@ -47,6 +47,7 @@ object Drivers {
 
     private const val TEMPLATE_PREFIX = "template."
     private const val PLUGIN_PREFIX = "plugin."
+    const val BUILTIN_PREFIX = "builtin."
 
     fun templateDriverId(packId: String, profileId: String, widthDots: Int): String =
         "$TEMPLATE_PREFIX$packId:$profileId:$widthDots"
@@ -57,6 +58,17 @@ object Drivers {
     fun isTemplateDriver(driverId: String): Boolean = driverId.startsWith(TEMPLATE_PREFIX)
 
     fun isPluginDriver(driverId: String): Boolean = driverId.startsWith(PLUGIN_PREFIX)
+
+    /** Driver entry from the expanded built-in model catalog (TiMini/CatLabel/etc.). */
+    fun isBuiltinDriver(driverId: String): Boolean = driverId.startsWith(BUILTIN_PREFIX)
+
+    /** True when the model has been verified on real hardware (M220 and B21S only). */
+    fun isModelTested(driverId: String): Boolean =
+        driverId == PHOMEMO_M220 || driverId == NIIMBOT_B21S || BuiltinCatalog.spec(driverId)?.tested == true
+
+    fun builtinSpec(driverId: String): BuiltinDriverSpec? = BuiltinCatalog.spec(driverId)
+
+    fun protocolFamily(driverId: String): PrinterProtocolFamily? = BuiltinCatalog.spec(driverId)?.family
 
     /** Package of an APK plugin encoded in a `plugin.<package>:<driver>:<width>` driver id. */
     fun pluginPackage(driverId: String): String? = driverId
@@ -80,6 +92,7 @@ object Drivers {
 
     fun paperWidthDots(driverId: String): Int {
         encodedWidth(driverId)?.let { return it }
+        BuiltinCatalog.spec(driverId)?.let { return it.widthDots }
         return when (driverId) {
             ESC_POS_80, PHOMEMO_M220, PHOMEMO_M221, TSPL_80, CPCL_80 -> 576
             NIIMBOT_D11, NIIMBOT_D110 -> 96
@@ -87,28 +100,50 @@ object Drivers {
         }
     }
 
-    fun usesTsplProtocol(driverId: String): Boolean = driverId.startsWith("tspl_")
+    fun usesTsplProtocol(driverId: String): Boolean =
+        driverId.startsWith("tspl_") ||
+            BuiltinCatalog.spec(driverId)?.family in setOf(
+                PrinterProtocolFamily.TSPL,
+                PrinterProtocolFamily.TOPRINT_TSPL,
+                PrinterProtocolFamily.ELEPH_TSPL,
+            )
 
-    fun usesCpclProtocol(driverId: String): Boolean = driverId.startsWith("cpcl_")
+    fun usesCpclProtocol(driverId: String): Boolean =
+        driverId.startsWith("cpcl_") || BuiltinCatalog.spec(driverId)?.family == PrinterProtocolFamily.CPCL
 
     /**
      * Phomemo firmware only buffers a limited number of lines per job; taller rasters are
      * split into pages. ESC/POS printers accept a single tall block.
      */
-    fun maxPageHeightDots(driverId: String): Int = when (driverId) {
-        PHOMEMO_M110 -> 2400
-        PHOMEMO_M220, PHOMEMO_M221 -> 1200
-        else -> Int.MAX_VALUE
+    fun maxPageHeightDots(driverId: String): Int {
+        BuiltinCatalog.spec(driverId)?.let { spec ->
+            if (spec.pageHeightDots > 0) return spec.pageHeightDots
+        }
+        return when (driverId) {
+            PHOMEMO_M110 -> 2400
+            PHOMEMO_M220, PHOMEMO_M221 -> 1200
+            else -> Int.MAX_VALUE
+        }
     }
 
     /** Phomemo's ESC/POS-like format with its own header/footer, see [app.openthermalprint.core.printing.Phomemo]. */
-    fun usesPhomemoProtocol(driverId: String): Boolean = driverId.startsWith("phomemo_")
+    fun usesPhomemoProtocol(driverId: String): Boolean =
+        driverId.startsWith("phomemo_") ||
+            BuiltinCatalog.spec(driverId)?.family in setOf(
+                PrinterProtocolFamily.PHOMEMO,
+                PrinterProtocolFamily.PRINTMASTER,
+                PrinterProtocolFamily.PHOMEMO_P12,
+                PrinterProtocolFamily.PHOMEMO_D,
+                PrinterProtocolFamily.PHOMEMO_M04,
+            )
 
     /** Niimbot BLE protocol (packets 55 55 … AA AA, custom print sequence). */
-    fun usesNiimbotProtocol(driverId: String): Boolean = driverId.startsWith("niimbot_")
+    fun usesNiimbotProtocol(driverId: String): Boolean =
+        driverId.startsWith("niimbot_") || BuiltinCatalog.spec(driverId)?.family == PrinterProtocolFamily.NIIMBOT
 
     /** Cat / Meow BLE protocol (packets 51 78 … FF, RLE rows). */
-    fun usesCatProtocol(driverId: String): Boolean = driverId == CAT_MEOW
+    fun usesCatProtocol(driverId: String): Boolean =
+        driverId == CAT_MEOW || BuiltinCatalog.spec(driverId)?.family == PrinterProtocolFamily.CAT_TINY
 
     /** Best-effort driver guess from a Bluetooth device name. */
     fun detectFromName(name: String?): String =
@@ -249,14 +284,23 @@ data class PrinterModel(
     val manufacturer: PrinterManufacturer = PrinterManufacturer.GENERIC,
 )
 
-/** Vendor groups shown by the "choose model" flow. */
+/** Vendor/family groups shown by the "choose model" flow. */
 enum class PrinterManufacturer {
     PHOMEMO,
+    NIIMBOT,
+    CAT_MEOW,
+    V5,
+    LUCK,
+    MARKLIFE,
+    PERIPAGE,
+    TOPRINT,
+    ELEPH,
+    FUNNY_LX,
+    INSTAPRINT,
+    YK_ASTRA,
     ESC_POS,
     TSPL,
     CPCL,
-    NIIMBOT,
-    CAT_MEOW,
     PLUGIN,
     GENERIC,
 }
@@ -264,7 +308,7 @@ enum class PrinterManufacturer {
 /** Model detection for the printers OpenThermalPrint ships drivers for. */
 object PrinterModels {
 
-    val ALL: List<PrinterModel> = listOf(
+    private val LEGACY: List<PrinterModel> = listOf(
         PrinterModel("Phomemo M110/M120", Drivers.PHOMEMO_M110, PrinterManufacturer.PHOMEMO),
         PrinterModel("Phomemo M220", Drivers.PHOMEMO_M220, PrinterManufacturer.PHOMEMO),
         PrinterModel("Phomemo M221", Drivers.PHOMEMO_M221, PrinterManufacturer.PHOMEMO),
@@ -281,18 +325,23 @@ object PrinterModels {
         PrinterModel("Cat / Meow (GB01, GB02, MX06…)", Drivers.CAT_MEOW, PrinterManufacturer.CAT_MEOW),
     )
 
+    val ALL: List<PrinterModel> = LEGACY + BuiltinCatalog.models()
+
     fun models(manufacturer: PrinterManufacturer): List<PrinterModel> =
         ALL.filter { it.manufacturer == manufacturer }
 
     fun fromDriver(driverId: String): PrinterModel? =
         ALL.firstOrNull { it.driverId == driverId }
+            ?: BuiltinCatalog.spec(driverId)?.let {
+                PrinterModel(it.displayName, it.driverId, it.manufacturer)
+            }
 
     /**
      * Manufacturer shown in printer setup/settings for a saved driver id. ZIP protocol packs
      * and APK plugins use `template.*` / `plugin.*` ids and belong to the Plugins group.
      */
     fun manufacturerFor(driverId: String): PrinterManufacturer =
-        ALL.firstOrNull { it.driverId == driverId }?.manufacturer
+        fromDriver(driverId)?.manufacturer
             ?: if (Drivers.isTemplateDriver(driverId) || Drivers.isPluginDriver(driverId)) {
                 PrinterManufacturer.PLUGIN
             } else {
@@ -316,7 +365,7 @@ object PrinterModels {
         return when {
             "M221" in upper -> ALL.first { it.driverId == Drivers.PHOMEMO_M221 }
             "M220" in upper -> ALL.first { it.driverId == Drivers.PHOMEMO_M220 }
-            "M110" in upper || "M120" in upper || "M200" in upper ->
+            "M110" in upper || "M120" in upper ->
                 ALL.first { it.driverId == Drivers.PHOMEMO_M110 }
             "B21S" in upper -> ALL.first { it.driverId == Drivers.NIIMBOT_B21S }
             "D110" in upper -> ALL.first { it.driverId == Drivers.NIIMBOT_D110 }
@@ -326,7 +375,7 @@ object PrinterModels {
             "CAT" in upper || "MEOW" in upper || "GB01" in upper || "GB02" in upper ||
                 "GB03" in upper || "MX05" in upper || "MX06" in upper || "MX10" in upper ->
                 ALL.first { it.driverId == Drivers.CAT_MEOW }
-            else -> null
+            else -> BuiltinCatalog.detect(deviceName)
         }
     }
 }

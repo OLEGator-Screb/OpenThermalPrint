@@ -72,12 +72,13 @@ class OnboardingViewModel @Inject constructor(
 
     fun addPrinter(device: DiscoveredPrinter) {
         val driver = Drivers.detectFromName(device.displayName)
-        // Phomemo printers work over Bluetooth Classic by default; BLE remains available in
-        // printer settings if a particular unit only answers there.
-        val transport = if (driver != Drivers.ESC_POS_58 || device.bonded) {
-            TransportType.SPP
-        } else {
-            TransportType.BLE
+        val spec = Drivers.builtinSpec(driver)
+        // Built-in catalog entries declare their preferred link (SPP for PeriPage/S8-style,
+        // BLE for the rest). Legacy Phomemo printers still default to Classic when bonded.
+        val transport = when {
+            spec != null -> spec.preferredTransport
+            driver != Drivers.ESC_POS_58 || device.bonded -> TransportType.SPP
+            else -> TransportType.BLE
         }
         val endpointKey = PrinterRules.endpointKey(transport, device.address, PrinterRules.DEFAULT_TCP_PORT)
         if (printerRepository.printers.value.any { PrinterRules.endpointKey(it) == endpointKey }) {

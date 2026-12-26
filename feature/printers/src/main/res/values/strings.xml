@@ -21,7 +21,6 @@
     <string name="printers_manufacturer_tspl">TSPL</string>
     <string name="printers_manufacturer_cpcl">CPCL</string>
     <string name="printers_manufacturer_plugin">Plugins</string>
-    <string name="printers_connection_hint">Phomemo M220: pick Bluetooth Classic first. If nothing prints, try Bluetooth LE with the same address.</string>
     <string name="printers_driver">Driver</string>
     <string name="printers_driver_58">ESC/POS · 58 mm</string>
     <string name="printers_driver_80">ESC/POS · 80 mm</string>
@@ -131,6 +130,25 @@
     <string name="printers_label_offsets_hint">X shifts the label horizontally, Y vertically. Range ±%1$d mm for calibrating the print position.</string>
     <string name="printers_models_title">Supported printers</string>
     <string name="printers_models_subtitle">Grouped by manufacturer. Pick a model to start adding it.</string>
+    <string name="printers_models_search">Search models or manufacturers</string>
+    <string name="printers_models_all">All</string>
+    <string name="printers_models_no_results">No printers match “%1$s”.</string>
+    <string name="printers_models_empty">No printers available.</string>
+    <string name="printers_models_clear_search">Clear search</string>
+    <string name="printers_models_reset">Reset filters</string>
+    <string name="printers_selected_model">Selected model</string>
+    <string name="printers_change_model">Change</string>
+    <string name="printers_manufacturer_v5">V5</string>
+    <string name="printers_manufacturer_luck">Luck</string>
+    <string name="printers_manufacturer_marklife">Marklife</string>
+    <string name="printers_manufacturer_peripage">PeriPage</string>
+    <string name="printers_manufacturer_toprint">ToPrint</string>
+    <string name="printers_manufacturer_eleph">Eleph</string>
+    <string name="printers_manufacturer_funny_lx">Funny LX</string>
+    <string name="printers_manufacturer_instaprint">InstaPrint</string>
+    <string name="printers_manufacturer_yk_astra">YK Astra</string>
     <string name="printers_model_subtitle">%1$d mm · %2$s</string>
+    <string name="printers_model_tested">Tested</string>
+    <string name="printers_model_untested">Untested</string>
     <string name="printers_test_queued">Test print queued for %1$s</string>
 </resources>

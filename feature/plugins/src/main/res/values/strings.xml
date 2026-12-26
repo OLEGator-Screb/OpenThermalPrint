@@ -41,7 +41,7 @@
     <string name="plugins_catalog_signer">Signing certificate: %1$s</string>
     <string name="plugins_catalog_community_warning">Community entries are submitted by third-party authors. APK plugins are signed by their authors; the app verifies the certificate fingerprint pinned in the catalog before opening the installer. Data packs cannot run code.</string>
     <string name="plugins_catalog_sources">Catalog sources</string>
-    <string name="plugins_catalog_sources_summary">Base URL of the plugins catalog repository. In the emulator use http://10.0.2.2:8000/, on a phone use the LAN address of the computer.</string>
+    <string name="plugins_catalog_sources_summary">Base URL of the plugins catalog repository. HTTPS is recommended.</string>
     <string name="plugins_catalog_plugins_url">Plugins repository URL</string>
     <string name="plugins_catalog_save">Save</string>
     <string name="plugins_catalog_cancel">Cancel</string>
@@ -66,13 +66,19 @@
     <string name="store_labels_installed_ok">Template added: %1$s</string>
     <string name="store_labels_install_failed">Install failed: %1$s</string>
     <string name="store_labels_sources">Catalog sources</string>
-    <string name="store_labels_sources_summary">Base URL of the labels catalog repository. In the emulator use http://10.0.2.2:8001/, on a phone use the LAN address of the computer.</string>
+    <string name="store_labels_sources_summary">Base URL of the labels catalog repository. HTTPS is recommended.</string>
     <string name="store_labels_url">Labels repository URL</string>
     <string name="store_labels_url_invalid">Enter a valid http(s) repository URL.</string>
     <string name="store_labels_search">Search by name</string>
     <string name="store_labels_clear_search">Clear search</string>
     <string name="store_labels_layout_one">One label per row</string>
     <string name="store_labels_layout_two">Two labels per row</string>
+    <string name="store_labels_more_actions">More actions</string>
+    <string name="store_labels_kind_labels">Labels</string>
+    <string name="store_labels_kind_borders">Borders</string>
+    <string name="store_labels_kind_shapes">Shapes</string>
+    <string name="store_labels_kind_icons">Icons</string>
+    <string name="store_labels_kind_empty">Nothing in this section yet.</string>
     <string name="store_labels_filter_category">Category</string>
     <string name="store_labels_filter_all_categories">All</string>
     <string name="store_labels_filter_size">Size</string>
@@ -84,6 +90,7 @@
     <string name="store_labels_filter_search">Search options…</string>
     <string name="store_labels_filter_no_matches">No matches</string>
     <string name="store_labels_size_value">%1$d × %2$d dots</string>
+    <string name="store_labels_size_mm">%1$s × %2$s mm</string>
     <string name="store_labels_size_unknown">Size unknown</string>
     <string name="store_labels_no_results">No labels match the search and filters.</string>
     <string name="store_labels_add_editor">Add label</string>

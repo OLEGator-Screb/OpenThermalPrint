@@ -227,7 +227,7 @@ Without `OTP_KEYSTORE*`, the Gradle script falls back to the debug key for the `
 build type. That is convenient for local builds, but a debug-signed APK must **never** be
 published as a release.
 
-Rules for maintainers and AI agents:
+Release rules:
 
 - Never commit or publish keystores, `.jks` / `.keystore` files, passwords, or signing
   environment files. They are gitignored and must stay outside the repository.
@@ -239,15 +239,9 @@ Rules for maintainers and AI agents:
 apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
 ```
 
-- On the maintainer's machine, local signing credentials are stored outside the repo at
-  `~/.config/openthermalprint/release-signing.env` (load it with `source`, never copy it
-  into the repository).
 - The current production certificate is `CN=OpenThermalPrint, O=OpenThermalPrint, C=RU`
   with certificate SHA-256
   `859967087067619308aa9def98746b945853074e87056873ffbd06f48c7909c4`.
-- The legacy keystore `~/.android/release.keystore` (now retired/renamed) must not be
-  used for releases.
-- See [`AGENTS.md`](AGENTS.md) for the agent release checklist.
 
 ### Tests
 

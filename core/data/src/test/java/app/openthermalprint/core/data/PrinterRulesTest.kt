@@ -49,12 +49,12 @@ class PrinterRulesTest {
             id = "tcp",
             name = "Net",
             transport = TransportType.TCP,
-            address = " 192.168.1.50 ",
+            address = " 192.0.2.50 ",
             port = 99999,
         )
         val sanitized = PrinterRules.sanitizeImported(tcp)
         assertNotNull(sanitized)
-        assertEquals("192.168.1.50", sanitized!!.address)
+        assertEquals("192.0.2.50", sanitized!!.address)
         assertEquals(PrinterRules.DEFAULT_TCP_PORT, sanitized.port)
 
         val validPort = tcp.copy(port = 515)
@@ -69,8 +69,8 @@ class PrinterRulesTest {
 
     @Test
     fun checksEndpointValidity() {
-        assertTrue(PrinterRules.isValidEndpoint(TransportType.TCP, "192.168.1.50", 9100))
-        assertFalse(PrinterRules.isValidEndpoint(TransportType.TCP, "192.168.1.50", 0))
+        assertTrue(PrinterRules.isValidEndpoint(TransportType.TCP, "192.0.2.50", 9100))
+        assertFalse(PrinterRules.isValidEndpoint(TransportType.TCP, "192.0.2.50", 0))
         assertFalse(PrinterRules.isValidEndpoint(TransportType.TCP, " ", 9100))
         assertTrue(PrinterRules.isValidEndpoint(TransportType.BLE, "AA:BB:CC:DD:EE:FF", 0))
         assertFalse(PrinterRules.isValidEndpoint(TransportType.BLE, "", 9100))

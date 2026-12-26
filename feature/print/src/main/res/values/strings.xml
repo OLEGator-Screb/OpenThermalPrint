@@ -82,6 +82,11 @@
     <string name="print_editor_nudge_right">Move right</string>
     <string name="print_editor_step">Step</string>
     <string name="print_editor_step_value">%1$d mm</string>
+    <string name="print_editor_codes">Codes</string>
+    <string name="print_editor_codes_title">Add code</string>
+    <string name="print_editor_codes_hint">Pick a QR code or barcode format. You can change the content after inserting.</string>
+    <string name="print_editor_codes_qr">QR code</string>
+    <string name="print_editor_codes_barcode">Barcode · %1$s</string>
     <string name="print_editor_add_qr">Add QR code</string>
     <string name="print_editor_add_barcode">Add barcode</string>
     <string name="print_editor_barcode_content">Barcode content</string>

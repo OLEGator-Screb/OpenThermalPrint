@@ -194,23 +194,26 @@ class SppTransport(private val device: BluetoothDevice) : PrinterTransport {
 }
 
 /**
- * BLE GATT transport. Finds the first writable characteristic (or uses the UUIDs supplied
- * in the printer config), requests a larger MTU where possible and writes in chunks,
- * waiting for write callbacks when the characteristic supports them.
+ * BLE GATT transport with built-in model profiles. Selects the profile's service/write/notify
+ * characteristics, subscribes every notify/indicate channel, negotiates MTU, and honours
+ * protocol flow control (pause/resume or credit grants) before each physical write.
  */
 class BleTransport(
     context: Context,
     private val device: BluetoothDevice,
     private val serviceUuid: UUID? = null,
     private val writeUuid: UUID? = null,
+    private val profile: app.openthermalprint.core.model.BleProfileSpec? = null,
 ) : PrinterTransport {
 
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private val writeMutex = Mutex()
+    private val flowLock = Any()
 
     private var gatt: BluetoothGatt? = null
     private var characteristic: BluetoothGattCharacteristic? = null
+    private var bulkCharacteristic: BluetoothGattCharacteristic? = null
     private var connectContinuation: CancellableContinuation<Unit>? = null
     private var writeContinuation: CancellableContinuation<Unit>? = null
     private var mtu = 23
@@ -218,6 +221,24 @@ class BleTransport(
     private val readBuffer = ByteArrayOutputStream()
     @Volatile
     private var notifyCount = 0
+
+    private val pendingNotifications = ArrayDeque<BluetoothGattCharacteristic>()
+    private val notificationChars = HashSet<UUID>()
+    @Volatile
+    private var flowPaused = false
+    @Volatile
+    private var credits = 0
+    @Volatile
+    private var burstWrites = 1
+    @Volatile
+    private var burstRemaining = 0
+    @Volatile
+    private var payloadLimit = 0
+    @Volatile
+    private var creditWaitDisabled = false
+
+    private val flowMode = profile?.flowMode ?: app.openthermalprint.core.model.BleFlowMode.NONE
+    private val flowVariant = profile?.flowVariant.orEmpty()
 
     private val callback = object : android.bluetooth.BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
@@ -234,9 +255,7 @@ class BleTransport(
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             AppLog.i(
                 "BleTransport",
-                "services discovered status=$status services=${
-                    formatGattServices(gatt)
-                }",
+                "services discovered status=$status services=${formatGattServices(gatt)}",
             )
             if (status != android.bluetooth.BluetoothGatt.GATT_SUCCESS) {
                 failConnection("Service discovery failed ($status)")
@@ -248,21 +267,27 @@ class BleTransport(
                 return
             }
             characteristic = selected
+            bulkCharacteristic = pickBulkCharacteristic(gatt)
             connected = true
             AppLog.i(
                 "BleTransport",
-                "selected write characteristic uuid=${selected.uuid} props=${formatProperties(selected.properties)}",
+                "selected write char uuid=${selected.uuid} props=${formatProperties(selected.properties)} " +
+                    "bulk=${bulkCharacteristic?.uuid} profile=${profile?.flowMode ?: "none"}/${profile?.flowVariant.orEmpty()}",
             )
-            enableNotifications(gatt, selected)
+            enableNotifications(gatt)
+            val requestedMtu = profile?.requestMtu ?: 247
             val mtuRequested = try {
-                gatt.requestMtu(247)
+                gatt.requestMtu(requestedMtu)
             } catch (_: Exception) {
                 false
             }
-            AppLog.i("BleTransport", "request MTU 247 requested=$mtuRequested")
+            AppLog.i("BleTransport", "request MTU $requestedMtu requested=$mtuRequested")
             if (!mtuRequested) finishConnect()
             // Some devices never report the MTU change; do not block printing forever.
-            mainHandler.postDelayed({ if (connectContinuation != null) finishConnect() }, 900)
+            mainHandler.postDelayed(
+                { if (connectContinuation != null) finishConnect() },
+                900,
+            )
         }
 
         override fun onMtuChanged(gatt: BluetoothGatt, newMtu: Int, status: Int) {
@@ -282,10 +307,7 @@ class BleTransport(
             if (status == android.bluetooth.BluetoothGatt.GATT_SUCCESS) {
                 continuation.resume(Unit)
             } else {
-                AppLog.e(
-                    "BleTransport",
-                    "write callback failed uuid=${ch.uuid} status=$status",
-                )
+                AppLog.e("BleTransport", "write callback failed uuid=${ch.uuid} status=$status")
                 continuation.resumeWithException(IOException("BLE write failed ($status)"))
             }
         }
@@ -295,7 +317,8 @@ class BleTransport(
             descriptor: BluetoothGattDescriptor,
             status: Int,
         ) {
-            AppLog.i("BleTransport", "descriptor write uuid=${descriptor.uuid} status=$status")
+            AppLog.d("BleTransport", "descriptor write uuid=${descriptor.uuid} status=$status")
+            enableNextNotification(gatt)
         }
 
         override fun onCharacteristicChanged(
@@ -303,58 +326,213 @@ class BleTransport(
             ch: BluetoothGattCharacteristic,
             value: ByteArray,
         ) {
-            synchronized(readBuffer) { readBuffer.write(value) }
-            logNotification(ch.uuid, value)
+            handleNotification(ch, value)
         }
 
         @Deprecated("Deprecated in Java")
         override fun onCharacteristicChanged(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic) {
             @Suppress("DEPRECATION")
             val value = ch.value ?: return
-            synchronized(readBuffer) { readBuffer.write(value) }
-            logNotification(ch.uuid, value)
+            handleNotification(ch, value)
+        }
+    }
+
+    private fun handleNotification(ch: BluetoothGattCharacteristic, value: ByteArray) {
+        if (handleFlowNotification(value)) return
+        synchronized(readBuffer) {
+            if (readBuffer.size() + value.size > 64 * 1024) readBuffer.reset()
+            readBuffer.write(value)
+        }
+        logNotification(ch.uuid, value)
+    }
+
+    private fun handleFlowNotification(value: ByteArray): Boolean = synchronized(flowLock) {
+        when (flowMode) {
+            app.openthermalprint.core.model.BleFlowMode.NONE -> false
+            app.openthermalprint.core.model.BleFlowMode.PAUSE_RESUME -> {
+                if (isPausePacket(value)) {
+                    flowPaused = true
+                    AppLog.d("BleTransport", "flow paused variant=$flowVariant")
+                    true
+                } else if (isResumePacket(value)) {
+                    flowPaused = false
+                    AppLog.d("BleTransport", "flow resumed variant=$flowVariant")
+                    true
+                } else {
+                    false
+                }
+            }
+            app.openthermalprint.core.model.BleFlowMode.CREDITS -> parseCreditPacket(value)
+        }
+    }
+
+    private fun parseCreditPacket(value: ByteArray): Boolean {
+        if (value.isEmpty()) return false
+        val first = value[0].toInt() and 0xFF
+        if (first == 0x01 && value.size >= 2) {
+            credits = (credits + (value[1].toInt() and 0xFF)).coerceAtMost(255)
+            AppLog.d("BleTransport", "flow credits -> $credits")
+            return true
+        }
+        if (first == 0x02 && value.size >= 2) {
+            payloadLimit = value[1].toInt() and 0xFF
+            return true
+        }
+        if (flowVariant == "phomemo" && value.size >= 3 && first == 0x1A &&
+            (value[1].toInt() and 0xFF) == 0x36
+        ) {
+            burstWrites = if ((value[2].toInt() and 0xFF) == 1) 5 else 1
+            AppLog.d("BleTransport", "phomemo writes per credit=$burstWrites")
+            return true
+        }
+        // AA AB AC 01 ... is a diagnostic total, not a spendable credit.
+        if (value.size >= 4 && first == 0xAA && (value[1].toInt() and 0xFF) == 0xAB &&
+            (value[2].toInt() and 0xFF) == 0xAC
+        ) return true
+        return false
+    }
+
+    private fun isPausePacket(value: ByteArray): Boolean {
+        val v = value.joinToString("") { "%02X".format(it) }
+        return when (flowVariant) {
+            "v5c" -> v == "5688A70101000107FF"
+            "v5x" -> v in setOf(
+                "AA01",
+                "5178AE0101001070FF",
+                "2221A800010020E0FF",
+                "2221AE0101001070FF",
+                "2221AE0001000000",
+            )
+            else -> v == "5178AE0101001070FF"
+        }
+    }
+
+    private fun isResumePacket(value: ByteArray): Boolean {
+        val v = value.joinToString("") { "%02X".format(it) }
+        return when (flowVariant) {
+            "v5c" -> v == "5688A70101000000FF"
+            "v5x" -> v in setOf(
+                "AA00",
+                "5178AE0101000000FF",
+                "2221A80001003090FF",
+                "2221AE0101000000FF",
+                "2221AE0001001000",
+            )
+            else -> v == "5178AE0101000000FF"
+        }
+    }
+
+    private suspend fun waitForFlow() {
+        when (flowMode) {
+            app.openthermalprint.core.model.BleFlowMode.NONE -> return
+            app.openthermalprint.core.model.BleFlowMode.PAUSE_RESUME -> {
+                val deadline = System.currentTimeMillis() + 120_000L
+                while (flowPaused) {
+                    if (System.currentTimeMillis() >= deadline) {
+                        throw IOException("BLE printer stayed paused too long")
+                    }
+                    delay(10)
+                }
+            }
+            app.openthermalprint.core.model.BleFlowMode.CREDITS -> {
+                if (creditWaitDisabled) return
+                var needCredit = true
+                synchronized(flowLock) {
+                    if (burstWrites > 1 && burstRemaining > 0) {
+                        burstRemaining--
+                        needCredit = false
+                    }
+                }
+                if (!needCredit) return
+                val start = System.currentTimeMillis()
+                while (true) {
+                    val granted = synchronized(flowLock) {
+                        if (credits > 0) {
+                            credits--
+                            if (burstWrites > 1) burstRemaining = burstWrites - 1
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (granted) return
+                    // Match the reference apps' starvation recovery: after one second without
+                    // a credit, allow one packet so printers that never send grants still work.
+                    if (System.currentTimeMillis() - start >= 1200L) {
+                        AppLog.w("BleTransport", "flow credit timeout; continuing without credit flow control")
+                        creditWaitDisabled = true
+                        return
+                    }
+                    delay(10)
+                }
+            }
         }
     }
 
     @SuppressLint("MissingPermission")
-    private fun enableNotifications(
-        gatt: BluetoothGatt,
-        writeCharacteristic: BluetoothGattCharacteristic,
-    ) {
-        val all = gatt.services.orEmpty().flatMap { it.characteristics.orEmpty() }
-        val candidates = all.filter { ch ->
+    private fun enableNotifications(gatt: BluetoothGatt) {
+        val all = gatt.services.orEmpty().flatMap { service ->
+            service.characteristics.orEmpty().map { service.uuid to it }
+        }
+        val candidates = all.filter { (_, ch) ->
             (ch.properties and (BluetoothGattCharacteristic.PROPERTY_NOTIFY or
                 BluetoothGattCharacteristic.PROPERTY_INDICATE)) != 0
         }
-        // Phomemo and many BLE printers answer status queries on ff03.
-        val notify = candidates.firstOrNull { it.uuid.toString().endsWith("ff03") }
-            ?: candidates.firstOrNull { it.uuid != writeCharacteristic.uuid }
-            ?: run {
-                AppLog.w("BleTransport", "no notify/indicate characteristic found")
-                return
-            }
+        if (candidates.isEmpty()) {
+            AppLog.w("BleTransport", "no notify/indicate characteristic found")
+            return
+        }
+        val preferred = listOfNotNull(
+            profile?.notifyUuid?.toUuidOrNull(),
+            profile?.controlNotifyUuid?.toUuidOrNull(),
+        )
+        val ordered = candidates.sortedWith(
+            compareByDescending<Pair<UUID, BluetoothGattCharacteristic>> { (service, ch) ->
+                preferred.indexOf(ch.uuid) >= 0
+            }.thenByDescending { (_, ch) ->
+                ch.uuid.toString().endsWith("ff01") || ch.uuid.toString().endsWith("ae02")
+            },
+        )
+        val selected = if (profile?.notifyAllServices == false && preferred.isNotEmpty()) {
+            ordered.filter { (_, ch) -> ch.uuid in preferred }
+        } else {
+            ordered
+        }
+        notificationChars.clear()
+        pendingNotifications.clear()
+        selected.forEach { (_, ch) -> pendingNotifications.addLast(ch) }
         AppLog.i(
             "BleTransport",
-            "enabling notifications uuid=${notify.uuid} props=${formatProperties(notify.properties)}",
+            "enabling notifications count=${pendingNotifications.size} uuids=${pendingNotifications.joinToString { it.uuid.toString().removePrefix("0000").take(4) }}",
         )
-        runCatching {
-            gatt.setCharacteristicNotification(notify, true)
-            val descriptor = notify.getDescriptor(CCCD_UUID)
-            if (descriptor == null) {
-                AppLog.w("BleTransport", "notify characteristic ${notify.uuid} has no CCCD descriptor")
-                return
+        enableNextNotification(gatt)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun enableNextNotification(gatt: BluetoothGatt) {
+        while (pendingNotifications.isNotEmpty()) {
+            val ch = pendingNotifications.removeFirst()
+            if (!notificationChars.add(ch.uuid)) continue
+            val started = runCatching {
+                gatt.setCharacteristicNotification(ch, true)
+                val descriptor = ch.getDescriptor(CCCD_UUID)
+                if (descriptor == null) {
+                    AppLog.w("BleTransport", "notify characteristic ${ch.uuid} has no CCCD descriptor")
+                    return@runCatching false
+                }
+                @Suppress("DEPRECATION")
+                descriptor.value = if ((ch.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0) {
+                    BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                } else {
+                    BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                }
+                @Suppress("DEPRECATION")
+                gatt.writeDescriptor(descriptor)
+            }.getOrElse {
+                AppLog.w("BleTransport", "enabling notification ${ch.uuid} failed", it)
+                false
             }
-            @Suppress("DEPRECATION")
-            descriptor.value = if ((notify.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0) {
-                BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
-            } else {
-                BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            }
-            @Suppress("DEPRECATION")
-            val written = gatt.writeDescriptor(descriptor)
-            AppLog.d("BleTransport", "CCCD writeDescriptor started=$written")
-        }.onFailure { error ->
-            AppLog.w("BleTransport", "enabling notifications failed", error)
+            if (started) return
         }
     }
 
@@ -363,9 +541,15 @@ class BleTransport(
         val address = runCatching { device.address }.getOrDefault("?")
         AppLog.i(
             "BleTransport",
-            "connect start device=$address serviceUuid=${serviceUuid ?: "auto"} writeUuid=${writeUuid ?: "auto"}",
+            "connect start device=$address serviceUuid=${serviceUuid ?: profile?.serviceUuid ?: "auto"} " +
+                "writeUuid=${writeUuid ?: profile?.writeUuid ?: "auto"}",
         )
         val startedAt = System.currentTimeMillis()
+        flowPaused = false
+        credits = 0
+        burstRemaining = 0
+        creditWaitDisabled = false
+        synchronized(readBuffer) { readBuffer.reset() }
         try {
             suspendCancellableCoroutine<Unit> { continuation ->
                 connectContinuation = continuation
@@ -391,7 +575,6 @@ class BleTransport(
                 }
                 gatt = g
                 if (!continuation.isActive) {
-                    // Cancelled while connectGatt was still starting.
                     runCatching { g.disconnect() }
                     runCatching { g.close() }
                     gatt = null
@@ -401,7 +584,7 @@ class BleTransport(
                 "BleTransport",
                 "connected device=$address mtu=$mtu elapsedMs=${System.currentTimeMillis() - startedAt}",
             )
-            delay(150) // let the printer settle before the first write
+            delay(profile?.connectDelayMs ?: 150)
         } catch (error: Throwable) {
             connectContinuation = null
             closeQuietly()
@@ -416,26 +599,33 @@ class BleTransport(
 
     private fun pickCharacteristic(gatt: BluetoothGatt): BluetoothGattCharacteristic? {
         val services = gatt.services.orEmpty()
-        if (writeUuid != null) {
-            val service = if (serviceUuid != null) {
-                services.firstOrNull { it.uuid == serviceUuid }
-            } else {
-                null
+        val preferredService = serviceUuid ?: profile?.serviceUuid?.toUuidOrNull()
+        val preferredWrite = writeUuid ?: profile?.writeUuid?.toUuidOrNull()
+        if (preferredWrite != null) {
+            val inService = preferredService?.let { uuid ->
+                services.firstOrNull { it.uuid == uuid }?.getCharacteristic(preferredWrite)
             }
-            val candidate = service?.getCharacteristic(writeUuid)
-                ?: services.firstNotNullOfOrNull { it.getCharacteristic(writeUuid) }
-            if (candidate != null) return candidate
+            val exact = inService ?: services.firstNotNullOfOrNull { it.getCharacteristic(preferredWrite) }
+            if (exact != null) return exact
+            AppLog.w("BleTransport", "preferred write char $preferredWrite not found; falling back")
         }
-        val writableServices = if (serviceUuid != null) {
-            services.filter { it.uuid == serviceUuid }.ifEmpty { services }
+        val writableServices = if (preferredService != null) {
+            services.filter { it.uuid == preferredService }.ifEmpty { services }
         } else {
             services
         }
         val characteristics = writableServices.flatMap { it.characteristics.orEmpty() }
             .filter { it.isWritable() }
-        // Many BLE printers expose a vendor service whose write characteristic ends with ff02.
         return characteristics.firstOrNull { it.uuid.toString().endsWith("ff02") }
+            ?: characteristics.firstOrNull { it.uuid.toString().endsWith("ae01") }
             ?: characteristics.firstOrNull()
+    }
+
+    private fun pickBulkCharacteristic(gatt: BluetoothGatt): BluetoothGattCharacteristic? {
+        val bulkUuid = profile?.bulkWriteUuid?.toUuidOrNull() ?: return null
+        return gatt.services.orEmpty()
+            .firstNotNullOfOrNull { it.getCharacteristic(bulkUuid) }
+            ?.takeIf { it.isWritable() }
     }
 
     override suspend fun writePackets(packets: List<ByteArray>, onProgress: (Int) -> Unit) {
@@ -457,7 +647,6 @@ class BleTransport(
                 }
             }
             if (first != null) {
-                // Collect the rest of a multi-packet response.
                 delay(120)
                 val result = synchronized(readBuffer) {
                     val rest = if (readBuffer.size() > 0) {
@@ -485,31 +674,40 @@ class BleTransport(
     override suspend fun write(bytes: ByteArray, onProgress: (Int) -> Unit) {
         writeMutex.withLock {
             val g = gatt ?: throw IOException("Printer is not connected")
-            val ch = characteristic ?: throw IOException("No writable BLE characteristic")
             if (!connected) throw IOException("Printer is not connected")
-            val chunkSize = (mtu - 3).coerceIn(20, 240)
-            val expectResponse =
-                (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+            val useBulk = bulkCharacteristic != null && bytes.size > 256
+            val ch = if (useBulk) bulkCharacteristic!! else characteristic ?: throw IOException("No writable BLE characteristic")
+            val cap = (if (useBulk) profile?.bulkChunkCap ?: profile?.chunkCap else profile?.chunkCap) ?: 240
+            val reserve = profile?.writeWithoutResponseReserve ?: 0
+            val advertised = if (payloadLimit > 20) payloadLimit else 240
+            val chunkSize = minOf(cap, mtu - 3 - reserve, advertised).coerceAtLeast(20)
+            val expectResponse = (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+            val writeDelay = if (useBulk) {
+                profile?.bulkWriteDelayMs ?: profile?.writeDelayMs ?: 12L
+            } else {
+                profile?.writeDelayMs ?: 12L
+            }
             val verbose = bytes.size >= 128
             val startedAt = System.currentTimeMillis()
             if (verbose) {
                 AppLog.i(
                     "BleTransport",
                     "write start bytes=${bytes.size} uuid=${ch.uuid} mtu=$mtu chunkSize=$chunkSize " +
-                        "expectResponse=$expectResponse prefix=${hexPreview(bytes, 32)}",
+                        "expectResponse=$expectResponse delayMs=$writeDelay prefix=${hexPreview(bytes, 32)}",
                 )
             }
             var sent = 0
             var chunks = 0
             try {
                 while (sent < bytes.size) {
+                    waitForFlow()
                     val count = min(chunkSize, bytes.size - sent)
                     val chunk = bytes.copyOfRange(sent, sent + count)
                     if (expectResponse) {
                         writeChunkAwaitingResponse(g, ch, chunk)
                     } else {
                         writeChunk(g, ch, chunk)
-                        delay(12)
+                        if (writeDelay > 0) delay(writeDelay)
                     }
                     sent += count
                     chunks++
@@ -565,6 +763,15 @@ class BleTransport(
 
     @SuppressLint("MissingPermission")
     private fun writeChunk(g: BluetoothGatt, ch: BluetoothGattCharacteristic, chunk: ByteArray) {
+        val supportsResponse = (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+        val supportsNoResponse =
+            (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+        @Suppress("DEPRECATION")
+        ch.writeType = if (!supportsResponse && supportsNoResponse) {
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        } else {
+            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        }
         @Suppress("DEPRECATION")
         ch.value = chunk
         @Suppress("DEPRECATION")
@@ -596,7 +803,9 @@ class BleTransport(
         runCatching { gatt?.close() }
         gatt = null
         characteristic = null
+        bulkCharacteristic = null
         connected = false
+        pendingNotifications.clear()
     }
 
     override suspend fun close() = withContext(Dispatchers.IO) {
@@ -638,6 +847,8 @@ class BleTransport(
         }
         return if (names.isEmpty()) "0x${props.toString(16)}" else names.joinToString("|")
     }
+
+    private fun String.toUuidOrNull(): UUID? = runCatching { UUID.fromString(this) }.getOrNull()
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 20_000L
@@ -794,14 +1005,16 @@ object TransportFactory {
             app.openthermalprint.core.model.TransportType.BLE -> {
                 val device = adapter?.getRemoteDevice(printer.address)
                     ?: throw IOException("Bluetooth is not available")
+                val spec = app.openthermalprint.core.model.Drivers.builtinSpec(printer.driverId)
                 val cat = app.openthermalprint.core.model.Drivers.usesCatProtocol(printer.driverId)
                 BleTransport(
                     context = context,
                     device = device,
                     serviceUuid = printer.serviceUuid?.toUuidOrNull()
-                        ?: if (cat) UUID.fromString(CatPrinter.SERVICE_UUID) else null,
+                        ?: if (cat && spec == null) UUID.fromString(CatPrinter.SERVICE_UUID) else null,
                     writeUuid = printer.writeUuid?.toUuidOrNull()
-                        ?: if (cat) UUID.fromString(CatPrinter.WRITE_UUID) else null,
+                        ?: if (cat && spec == null) UUID.fromString(CatPrinter.WRITE_UUID) else null,
+                    profile = spec?.ble,
                 )
             }
             app.openthermalprint.core.model.TransportType.TCP -> TcpTransport(printer.address, printer.port)

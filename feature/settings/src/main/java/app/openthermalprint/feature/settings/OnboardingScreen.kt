@@ -284,11 +284,21 @@ private fun PrinterStep(viewModel: OnboardingViewModel) {
                             PrinterModels.detect(device.displayName)
                         }
                         Text(device.displayName, style = MaterialTheme.typography.titleSmall)
+                        val preferredTransport = detected?.let {
+                            Drivers.builtinSpec(it.driverId)?.preferredTransport
+                        }
                         Text(
                             text = buildString {
                                 append(detected?.name ?: device.address)
                                 append(" · ")
-                                append(if (detected != null || device.bonded) "SPP" else "BLE")
+                                append(
+                                    when {
+                                        preferredTransport == TransportType.SPP -> "SPP"
+                                        preferredTransport == TransportType.BLE -> "BLE"
+                                        detected != null || device.bonded -> "SPP"
+                                        else -> "BLE"
+                                    },
+                                )
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

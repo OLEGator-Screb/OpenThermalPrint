@@ -168,6 +168,47 @@ class PrintEngine(
             return
         }
 
+        val builtinSpec = Drivers.builtinSpec(printer.driverId)
+        val builtinDriver = builtinSpec?.let { BuiltinDriverRegistry.driverFor(it) }
+        if (builtinSpec != null && builtinDriver != null) {
+            AppLog.i(
+                "PrintEngine",
+                "encode branch=builtin family=${builtinSpec.family} variant=${builtinSpec.variant} " +
+                    "driver=${printer.driverId} model=${builtinSpec.displayName}",
+            )
+            val transport = try {
+                TransportFactory.create(context, printer)
+            } catch (error: Throwable) {
+                AppLog.e("PrintEngine", "builtin transport create failed driver=${printer.driverId}", error)
+                throw error
+            }
+            try {
+                onProgress(PrintProgress.Connecting)
+                transport.connect()
+                onProgress(PrintProgress.Sending(0, 1000))
+                builtinDriver.print(transport, printer, builtinSpec, raster) { permille ->
+                    onProgress(PrintProgress.Sending(permille.coerceIn(0, 1000), 1000))
+                }
+                onProgress(PrintProgress.Done)
+                AppLog.i(
+                    "PrintEngine",
+                    "print ok branch=builtin driver=${printer.driverId} " +
+                        "elapsedMs=${System.currentTimeMillis() - startedAt}",
+                )
+            } catch (error: Throwable) {
+                AppLog.e(
+                    "PrintEngine",
+                    "print failed branch=builtin driver=${printer.driverId} " +
+                        "elapsedMs=${System.currentTimeMillis() - startedAt}",
+                    error,
+                )
+                throw error
+            } finally {
+                runCatching { transport.close() }
+            }
+            return
+        }
+
         val pages = try {
             withContext(Dispatchers.Default) { encodePages(printer, raster) }
         } catch (error: Throwable) {
@@ -366,6 +407,8 @@ class PrintEngine(
         Drivers.TSPL_80 -> "TSPL · 80 mm"
         Drivers.CPCL_58 -> "CPCL · 58 mm"
         Drivers.CPCL_80 -> "CPCL · 80 mm"
-        else -> inkPlugins.findProfile(driverId)?.name ?: driverId
+        else -> inkPlugins.findProfile(driverId)?.name
+            ?: app.openthermalprint.core.model.PrinterModels.fromDriver(driverId)?.name
+            ?: driverId
     }
 }

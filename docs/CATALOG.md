@@ -211,25 +211,8 @@ remove or edit existing entries, and save or reset to the default GitHub sources
 sources take priority for duplicate ids. Empty lists are allowed but produce empty
 catalogs.
 
-Local test servers can be added as additional sources:
-
-- emulator → host plugins server: `http://10.0.2.2:8000/`
-- emulator → host labels server: `http://10.0.2.2:8001/`
-
-Debug builds allow cleartext HTTP (`app/src/debug/AndroidManifest.xml`) so they can talk
-to `python3 -m http.server` on the development machine. Release builds do not allow
-cleartext HTTP; use HTTPS sources there. Physical devices can use the computer's LAN
-address, or `adb reverse tcp:8000 tcp:8000` / `tcp:8001` with
-`http://127.0.0.1:8000/` and `http://127.0.0.1:8001/`.
-
-Local run:
-
-```bash
-# terminal 1
-python3 -m http.server 8000 --bind 0.0.0.0   # in OpenThermalPrint-plugins
-# terminal 2
-python3 -m http.server 8001 --bind 0.0.0.0   # in OpenThermalPrint-labels
-```
+For local development, debug builds allow cleartext HTTP sources so they can point at a
+local server. Release builds require HTTPS sources.
 
 ## UI
 

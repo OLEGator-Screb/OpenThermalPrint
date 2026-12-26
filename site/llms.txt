@@ -1,0 +1,34 @@
+# OpenThermalPrint
+
+> OpenThermalPrint is an open-source Android app for printing labels, receipts and images on thermal printers. It supports Bluetooth Classic (SPP), Bluetooth LE and TCP, includes a WYSIWYG label editor, and can be extended with printer protocol packs, APK plugins and custom translations.
+
+## Key facts
+
+- Platform: Android 8.0+ (minSdk 26)
+- Stack: Kotlin, Jetpack Compose, Material 3
+- Version: 1.2.0
+- Price and privacy: free, open source, no ads, no telemetry, no account required
+- Connections: Bluetooth Classic (SPP), Bluetooth LE (BLE), TCP
+- Printer support: 195+ models across 12+ families — Phomemo, Niimbot, Cat / Meow, V5, Luck, Marklife, PeriPage, ToPrint, Eleph, Funny LX, InstaPrint, YK Astra, plus ESC/POS, TSPL and CPCL
+- Hardware testing: only Phomemo M220 and Niimbot B21S are tested on real hardware; other models are implemented from public protocol information and still need device testing
+- Label editor: text, QR codes, barcodes (CODE 128, EAN-13, CODE 39), photos and SVG; move, resize, rotate, flip, crop, snap to edges and center; built-in fonts, TTF/OTF/TTC import and Google Fonts
+- Templates: saved labels, user templates, folders, and `*.otptemplate.json` import/export with embedded images and fonts
+- Extensions: ZIP protocol packs, APK plugins with printer drivers, custom translations
+- Printing: queue with progress and cancel, history with reprint, test print, printer config export/import, paper and lid status, battery charge, Niimbot RFID roll detection
+- Interface languages: English, Russian, German, Spanish
+
+## Links
+
+- [Source code and releases](https://github.com/OLEGator-Screb/OpenThermalPrint)
+- [APK releases](https://github.com/OLEGator-Screb/OpenThermalPrint/releases)
+- [README](https://github.com/OLEGator-Screb/OpenThermalPrint/blob/main/README.md)
+- [Developer guide](https://github.com/OLEGator-Screb/OpenThermalPrint/blob/main/DEVELOPERS.md)
+- [Plugin and protocol-pack reference](https://github.com/OLEGator-Screb/OpenThermalPrint/blob/main/docs/PLUGINS.md)
+- [Architecture notes](https://github.com/OLEGator-Screb/OpenThermalPrint/blob/main/docs/ARCHITECTURE.md)
+- [Plugins catalog](https://github.com/OLEGator-Screb/OpenThermalPrint-plugins)
+
+## Website pages
+
+- Russian: https://sqroot.tech/projects/OpenThermalPrint/ (about page)
+- English: https://sqroot.tech/projects/OpenThermalPrint/en/ (about page)
+- Site menu: https://sqroot.tech/

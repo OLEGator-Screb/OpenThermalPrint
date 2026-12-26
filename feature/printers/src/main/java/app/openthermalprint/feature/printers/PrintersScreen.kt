@@ -71,6 +71,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -122,6 +123,7 @@ import app.openthermalprint.core.model.PrinterConfig
 import app.openthermalprint.core.model.PrinterManufacturer
 import app.openthermalprint.core.model.PrinterModel
 import app.openthermalprint.core.model.PrinterModels
+import app.openthermalprint.core.model.PrinterProtocolFamily
 import app.openthermalprint.core.model.TransportType
 import app.openthermalprint.core.printing.BluetoothPermissions
 import app.openthermalprint.core.printing.DiscoveredPrinter
@@ -749,27 +751,26 @@ private fun AddPrinterDialog(
     LaunchedEffect(headWidthMm) {
         if (!maxWidthTouched) maxWidthText = headWidthMm.toString()
     }
-    var manufacturer by remember {
-        mutableStateOf(
-            PrinterModels.manufacturerFor(driverId)
-                .takeIf { it != PrinterManufacturer.GENERIC }
-                ?: PrinterManufacturer.PHOMEMO,
-        )
-    }
     var selectedAddress by remember { mutableStateOf(prefill?.address) }
+    var showModelPicker by remember { mutableStateOf(false) }
     val haptics = LocalHaptics.current
-    val models = remember(manufacturer, extraModels) {
-        if (manufacturer == PrinterManufacturer.PLUGIN) extraModels
-        else PrinterModels.models(manufacturer)
-    }
 
     LaunchedEffect(mode) {
         if (mode == AddMode.AUTO) onScan()
     }
 
     LaunchedEffect(driverId) {
-        if (isBleOnlyDriver(driverId) && transport != TransportType.TCP) {
-            transport = TransportType.BLE
+        if (transport == TransportType.TCP) return@LaunchedEffect
+        val preferred = defaultTransportFor(driverId, bonded = transport == TransportType.SPP)
+        val shouldSwitch = !supportsTransport(driverId, transport) ||
+            (Drivers.builtinSpec(driverId) != null && supportsTransport(driverId, preferred))
+        if (shouldSwitch) {
+            transport = preferred.takeIf { supportsTransport(driverId, it) }
+                ?: if (supportsTransport(driverId, TransportType.SPP)) {
+                    TransportType.SPP
+                } else {
+                    TransportType.BLE
+                }
         }
     }
 
@@ -825,62 +826,19 @@ private fun AddPrinterDialog(
                         )
                     }
                 }
-                if (mode == AddMode.MODEL) {
-                    Text(
-                        text = tr(R.string.printers_manufacturer),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        PrinterManufacturer.entries
-                            .filter {
-                                it != PrinterManufacturer.GENERIC &&
-                                    (it != PrinterManufacturer.PLUGIN || extraModels.isNotEmpty())
-                            }
-                            .forEach { item ->
-                                FilterChip(
-                                    selected = manufacturer == item,
-                                    onClick = {
-                                        haptics.perform(HapticEvent.Pick)
-                                        manufacturer = item
-                                        val candidates = if (item == PrinterManufacturer.PLUGIN) {
-                                            extraModels
-                                        } else {
-                                            PrinterModels.models(item)
-                                        }
-                                        if (candidates.none { it.driverId == driverId }) {
-                                            candidates.firstOrNull()?.let {
-                                                driverId = it.driverId
-                                                labelSize = LabelSize.ROLL
-                                            }
-                                        }
-                                    },
-                                    label = { Text(manufacturerLabel(item)) },
-                                )
-                            }
-                    }
+                if (mode != AddMode.AUTO) {
                     Text(
                         text = tr(R.string.printers_model),
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        models.forEach { model ->
-                            FilterChip(
-                                selected = driverId == model.driverId,
-                                onClick = {
-                                    haptics.perform(HapticEvent.Pick)
-                                    driverId = model.driverId
-                                    labelSize = LabelSize.ROLL
-                                },
-                                label = { Text(model.name) },
-                            )
-                        }
-                    }
+                    ModelSelectorCard(
+                        driverId = driverId,
+                        extraModels = extraModels,
+                        onClick = {
+                            haptics.perform(HapticEvent.Pick)
+                            showModelPicker = true
+                        },
+                    )
                 }
                 if (mode != AddMode.MANUAL) {
                     if (discovered.isNotEmpty()) {
@@ -957,7 +915,7 @@ private fun AddPrinterDialog(
                         selectedAddress = null
                     },
                     label = { Text(if (transport == TransportType.TCP) tr(R.string.printers_address_tcp) else tr(R.string.printers_address)) },
-                    placeholder = { Text(if (transport == TransportType.TCP) "192.168.1.50" else "66:22:33:44:55:66") },
+                    placeholder = { Text(if (transport == TransportType.TCP) "192.0.2.10" else "66:22:33:44:55:66") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth(),
@@ -973,7 +931,7 @@ private fun AddPrinterDialog(
                     ) {
                         FilterChip(
                             selected = transport == TransportType.SPP,
-                            enabled = !isBleOnlyDriver(driverId),
+                            enabled = supportsTransport(driverId, TransportType.SPP),
                             onClick = {
                                 haptics.perform(HapticEvent.Pick)
                                 transport = TransportType.SPP
@@ -982,6 +940,7 @@ private fun AddPrinterDialog(
                         )
                         FilterChip(
                             selected = transport == TransportType.BLE,
+                            enabled = supportsTransport(driverId, TransportType.BLE),
                             onClick = {
                                 haptics.perform(HapticEvent.Pick)
                                 transport = TransportType.BLE
@@ -1013,11 +972,6 @@ private fun AddPrinterDialog(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    Text(
-                        text = tr(R.string.printers_connection_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     HorizontalDivider()
                     Text(
                         text = tr(R.string.printers_driver),
@@ -1152,16 +1106,45 @@ private fun AddPrinterDialog(
             }
         },
     )
+    if (showModelPicker) {
+        SupportedModelsDialog(
+            selectedDriver = driverId,
+            extraModels = extraModels,
+            initialManufacturer = PrinterModels.manufacturerFor(driverId)
+                .takeIf { it != PrinterManufacturer.GENERIC },
+            onDismiss = { showModelPicker = false },
+            onSelect = { model ->
+                showModelPicker = false
+                haptics.perform(HapticEvent.Pick)
+                driverId = model.driverId
+                labelSize = LabelSize.ROLL
+                transport = transportAfterModelChange(
+                    driverId = model.driverId,
+                    current = transport,
+                    bonded = prefill?.bonded == true,
+                )
+            },
+        )
+    }
 }
 
 @Composable
 fun manufacturerLabel(manufacturer: PrinterManufacturer): String = when (manufacturer) {
     PrinterManufacturer.PHOMEMO -> tr(R.string.printers_manufacturer_phomemo)
+    PrinterManufacturer.NIIMBOT -> tr(R.string.printers_manufacturer_niimbot)
+    PrinterManufacturer.CAT_MEOW -> tr(R.string.printers_manufacturer_cat)
+    PrinterManufacturer.V5 -> tr(R.string.printers_manufacturer_v5)
+    PrinterManufacturer.LUCK -> tr(R.string.printers_manufacturer_luck)
+    PrinterManufacturer.MARKLIFE -> tr(R.string.printers_manufacturer_marklife)
+    PrinterManufacturer.PERIPAGE -> tr(R.string.printers_manufacturer_peripage)
+    PrinterManufacturer.TOPRINT -> tr(R.string.printers_manufacturer_toprint)
+    PrinterManufacturer.ELEPH -> tr(R.string.printers_manufacturer_eleph)
+    PrinterManufacturer.FUNNY_LX -> tr(R.string.printers_manufacturer_funny_lx)
+    PrinterManufacturer.INSTAPRINT -> tr(R.string.printers_manufacturer_instaprint)
+    PrinterManufacturer.YK_ASTRA -> tr(R.string.printers_manufacturer_yk_astra)
     PrinterManufacturer.ESC_POS -> tr(R.string.printers_manufacturer_escpos)
     PrinterManufacturer.TSPL -> tr(R.string.printers_manufacturer_tspl)
     PrinterManufacturer.CPCL -> tr(R.string.printers_manufacturer_cpcl)
-    PrinterManufacturer.NIIMBOT -> tr(R.string.printers_manufacturer_niimbot)
-    PrinterManufacturer.CAT_MEOW -> tr(R.string.printers_manufacturer_cat)
     PrinterManufacturer.PLUGIN -> tr(R.string.printers_manufacturer_plugin)
     PrinterManufacturer.GENERIC -> tr(R.string.printers_manufacturer_other)
 }
@@ -1448,13 +1431,7 @@ private fun PrinterSettingsDialog(
     var driverId by remember(printer.id) { mutableStateOf(printer.driverId) }
     var transport by remember(printer.id) { mutableStateOf(printer.transport) }
     var port by remember(printer.id) { mutableStateOf(printer.port.toString()) }
-    var manufacturer by remember(printer.id) {
-        mutableStateOf(
-            PrinterModels.manufacturerFor(printer.driverId)
-                .takeIf { it != PrinterManufacturer.GENERIC }
-                ?: PrinterManufacturer.PHOMEMO,
-        )
-    }
+    var showModelPicker by remember(printer.id) { mutableStateOf(false) }
     var labelSize by remember(printer.id) { mutableStateOf(printer.labelSize) }
     var align by remember(printer.id) { mutableStateOf(printer.labelAlign) }
     var offsetX by remember(printer.id) { mutableStateOf(printer.offsetXMm.toString()) }
@@ -1479,17 +1456,13 @@ private fun PrinterSettingsDialog(
     val effectiveMaxHeight = maxHeightText.toIntOrNull()
         ?.takeIf { it >= LabelSize.MIN_HEIGHT_MM }
         ?: printer.maxLabelHeightMm
-    val models = remember(manufacturer, extraModels) {
-        if (manufacturer == PrinterManufacturer.PLUGIN) extraModels
-        else PrinterModels.models(manufacturer)
-    }
 
     fun selectDriver(id: String) {
         val previousHeadWidth = Drivers.paperWidthDots(driverId) / DOTS_PER_MM
         val headWidth = Drivers.paperWidthDots(id) / DOTS_PER_MM
         driverId = id
-        if (isBleOnlyDriver(id) && transport != TransportType.TCP) {
-            transport = TransportType.BLE
+        if (transport != TransportType.TCP && !supportsTransport(id, transport)) {
+            transport = defaultTransportFor(id, bonded = transport == TransportType.SPP)
         }
         if (id == Drivers.PHOMEMO_M220) align = Align.END
         val typedWidth = maxWidthText.toIntOrNull()
@@ -1590,7 +1563,7 @@ private fun PrinterSettingsDialog(
                     listOf(TransportType.SPP, TransportType.BLE, TransportType.TCP).forEach { option ->
                         FilterChip(
                             selected = transport == option,
-                            enabled = !(isBleOnlyDriver(driverId) && option == TransportType.SPP),
+                            enabled = supportsTransport(driverId, option),
                             onClick = { transport = option },
                             label = { Text(transportLabel(option)) },
                         )
@@ -1613,56 +1586,14 @@ private fun PrinterSettingsDialog(
                     )
                 }
                 Text(
-                    text = tr(R.string.printers_connection_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = tr(R.string.printers_manufacturer),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    PrinterManufacturer.entries
-                        .filter { it != PrinterManufacturer.GENERIC && (it != PrinterManufacturer.PLUGIN || extraModels.isNotEmpty()) }
-                        .forEach { item ->
-                            FilterChip(
-                                selected = manufacturer == item,
-                                onClick = {
-                                    manufacturer = item
-                                    val candidates = if (item == PrinterManufacturer.PLUGIN) {
-                                        extraModels
-                                    } else {
-                                        PrinterModels.models(item)
-                                    }
-                                    if (candidates.none { it.driverId == driverId }) {
-                                        candidates.firstOrNull()?.let {
-                                            selectDriver(it.driverId)
-                                        }
-                                    }
-                                },
-                                label = { Text(manufacturerLabel(item)) },
-                            )
-                        }
-                }
-                Text(
                     text = tr(R.string.printers_model),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    models.forEach { model ->
-                        FilterChip(
-                            selected = driverId == model.driverId,
-                            onClick = { selectDriver(model.driverId) },
-                            label = { Text(model.name) },
-                        )
-                    }
-                }
+                ModelSelectorCard(
+                    driverId = driverId,
+                    extraModels = extraModels,
+                    onClick = { showModelPicker = true },
+                )
                 HorizontalDivider()
                 Text(
                     text = tr(R.string.printers_label_size),
@@ -1931,6 +1862,19 @@ private fun PrinterSettingsDialog(
             }
         },
     )
+    if (showModelPicker) {
+        SupportedModelsDialog(
+            selectedDriver = driverId,
+            extraModels = extraModels,
+            initialManufacturer = PrinterModels.manufacturerFor(driverId)
+                .takeIf { it != PrinterManufacturer.GENERIC },
+            onDismiss = { showModelPicker = false },
+            onSelect = { model ->
+                showModelPicker = false
+                selectDriver(model.driverId)
+            },
+        )
+    }
 }
 
 @Composable
@@ -2044,7 +1988,74 @@ private fun transportLabel(transport: TransportType): String = when (transport) 
 }
 
 @Composable
+private fun ModelSelectorCard(
+    driverId: String,
+    extraModels: List<PrinterModel>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val model = PrinterModels.fromDriver(driverId)
+        ?: extraModels.firstOrNull { it.driverId == driverId }
+    val title = model?.name ?: driverLabel(driverId)
+    val widthMm = Drivers.paperWidthDots(driverId) / DOTS_PER_MM
+    val subtitle = tr(R.string.printers_model_subtitle, widthMm, protocolLabel(driverId))
+    OutlinedCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Print,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tr(R.string.printers_selected_model),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ModelTestStatusBadge(
+                    driverId = driverId,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            TextButton(onClick = onClick) {
+                Text(tr(R.string.printers_change_model))
+            }
+        }
+    }
+}
+
+@Composable
 fun driverLabel(driverId: String): String = when (driverId) {
+    Drivers.ESC_POS_58 -> tr(R.string.printers_driver_58)
     Drivers.ESC_POS_80 -> tr(R.string.printers_driver_80)
     Drivers.PHOMEMO_M220 -> tr(R.string.printers_driver_m220)
     Drivers.PHOMEMO_M221 -> tr(R.string.printers_driver_m221)
@@ -2058,32 +2069,118 @@ fun driverLabel(driverId: String): String = when (driverId) {
     Drivers.TSPL_80 -> "TSPL 80 mm"
     Drivers.CPCL_58 -> "CPCL 58 mm"
     Drivers.CPCL_80 -> "CPCL 80 mm"
-    else -> if (Drivers.isTemplateDriver(driverId) || Drivers.isPluginDriver(driverId)) {
-        driverId
-    } else {
-        tr(R.string.printers_driver_58)
-    }
+    else -> PrinterModels.fromDriver(driverId)?.name
+        ?: if (Drivers.isTemplateDriver(driverId) || Drivers.isPluginDriver(driverId)) {
+            driverId
+        } else {
+            tr(R.string.printers_driver_58)
+        }
 }
 
 @Composable
 fun protocolLabel(driverId: String): String = when {
-    Drivers.usesPhomemoProtocol(driverId) -> "Phomemo"
-    Drivers.usesNiimbotProtocol(driverId) -> "Niimbot"
-    Drivers.usesCatProtocol(driverId) -> "Cat / Meow"
-    Drivers.usesTsplProtocol(driverId) -> "TSPL"
-    Drivers.usesCpclProtocol(driverId) -> "CPCL"
     Drivers.isTemplateDriver(driverId) -> tr(R.string.printers_protocol_pack)
     Drivers.isPluginDriver(driverId) -> tr(R.string.printers_protocol_apk_plugin)
-    else -> "ESC/POS"
+    else -> protocolName(driverId)
 }
 
-private fun isBleOnlyDriver(driverId: String): Boolean =
-    Drivers.usesNiimbotProtocol(driverId) || Drivers.usesCatProtocol(driverId)
+internal fun protocolName(driverId: String): String {
+    Drivers.protocolFamily(driverId)?.let { family ->
+        return when (family) {
+            PrinterProtocolFamily.ESC_POS -> "ESC/POS"
+            PrinterProtocolFamily.TSPL,
+            PrinterProtocolFamily.TOPRINT_TSPL,
+            PrinterProtocolFamily.ELEPH_TSPL,
+            -> "TSPL"
+            PrinterProtocolFamily.CPCL -> "CPCL"
+            PrinterProtocolFamily.CAT_TINY -> "Cat / Meow"
+            PrinterProtocolFamily.V5G -> "V5G"
+            PrinterProtocolFamily.V5X -> "V5X"
+            PrinterProtocolFamily.V5C -> "V5C"
+            PrinterProtocolFamily.NIIMBOT -> "Niimbot"
+            PrinterProtocolFamily.PHOMEMO,
+            PrinterProtocolFamily.PHOMEMO_P12,
+            PrinterProtocolFamily.PHOMEMO_D,
+            PrinterProtocolFamily.PHOMEMO_M04,
+            -> "Phomemo"
+            PrinterProtocolFamily.PRINTMASTER -> "PrintMaster"
+            PrinterProtocolFamily.LUCK_NORMAL -> "Luck"
+            PrinterProtocolFamily.LUCK_A4 -> "Luck A4"
+            PrinterProtocolFamily.PERIPAGE -> "PeriPage"
+            PrinterProtocolFamily.MARKLIFE_L11 -> "Marklife L11"
+            PrinterProtocolFamily.MARKLIFE_X2 -> "Marklife X2"
+            PrinterProtocolFamily.MARKLIFE_P50 -> "Marklife P50"
+            PrinterProtocolFamily.MARKLIFE_S8 -> "Marklife S8"
+            PrinterProtocolFamily.TOPRINT_HPRT_ESC -> "HPRT ESC"
+            PrinterProtocolFamily.ELEPH_ESC -> "ELEPH ESC"
+            PrinterProtocolFamily.FUNNY_LX -> "Funny LX"
+            PrinterProtocolFamily.INSTAPRINT -> "InstaPrint"
+            PrinterProtocolFamily.YK_ASTRA -> "YK Astra"
+        }
+    }
+    return when {
+        Drivers.isTemplateDriver(driverId) -> "Protocol pack"
+        Drivers.isPluginDriver(driverId) -> "APK plugin"
+        Drivers.usesPhomemoProtocol(driverId) -> "Phomemo"
+        Drivers.usesNiimbotProtocol(driverId) -> "Niimbot"
+        Drivers.usesCatProtocol(driverId) -> "Cat / Meow"
+        Drivers.usesTsplProtocol(driverId) -> "TSPL"
+        Drivers.usesCpclProtocol(driverId) -> "CPCL"
+        else -> "ESC/POS"
+    }
+}
 
-private fun defaultTransportFor(driverId: String, bonded: Boolean): TransportType =
-    when {
+/** Built-in catalog families that only talk over one Bluetooth transport. */
+private val BLE_ONLY_FAMILIES = setOf(
+    PrinterProtocolFamily.V5G,
+    PrinterProtocolFamily.V5X,
+    PrinterProtocolFamily.V5C,
+    PrinterProtocolFamily.NIIMBOT,
+    PrinterProtocolFamily.MARKLIFE_L11,
+    PrinterProtocolFamily.MARKLIFE_X2,
+    PrinterProtocolFamily.MARKLIFE_P50,
+    PrinterProtocolFamily.FUNNY_LX,
+)
+
+private val SPP_ONLY_FAMILIES = setOf(
+    PrinterProtocolFamily.PERIPAGE,
+    PrinterProtocolFamily.MARKLIFE_S8,
+)
+
+private fun isBleOnlyDriver(driverId: String): Boolean {
+    val family = Drivers.protocolFamily(driverId)
+    if (family != null) return family in BLE_ONLY_FAMILIES
+    return Drivers.usesNiimbotProtocol(driverId) || Drivers.usesCatProtocol(driverId)
+}
+
+private fun isSppOnlyDriver(driverId: String): Boolean =
+    Drivers.protocolFamily(driverId)?.let { it in SPP_ONLY_FAMILIES } == true
+
+private fun supportsTransport(driverId: String, transport: TransportType): Boolean =
+    when (transport) {
+        TransportType.TCP -> true
+        TransportType.SPP -> !isBleOnlyDriver(driverId)
+        TransportType.BLE -> !isSppOnlyDriver(driverId)
+    }
+
+private fun defaultTransportFor(driverId: String, bonded: Boolean): TransportType {
+    Drivers.builtinSpec(driverId)?.let { spec -> return spec.preferredTransport }
+    return when {
         isBleOnlyDriver(driverId) -> TransportType.BLE
         bonded -> TransportType.SPP
         else -> TransportType.BLE
     }
+}
+
+/** Keeps the user's connection choice unless the new model cannot use it. */
+private fun transportAfterModelChange(
+    driverId: String,
+    current: TransportType,
+    bonded: Boolean,
+): TransportType {
+    if (current == TransportType.TCP) return current
+    Drivers.builtinSpec(driverId)?.let { spec -> return spec.preferredTransport }
+    if (supportsTransport(driverId, current)) return current
+    return defaultTransportFor(driverId, bonded)
+}
 

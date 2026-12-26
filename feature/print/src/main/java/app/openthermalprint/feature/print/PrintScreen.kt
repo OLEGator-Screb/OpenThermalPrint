@@ -35,14 +35,12 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -169,6 +167,7 @@ fun PrintScreen(
     var showSaveDialog by remember { mutableStateOf(false) }
     var showFontPicker by remember { mutableStateOf(false) }
     var showImageSource by remember { mutableStateOf(false) }
+    var showCodeSheet by remember { mutableStateOf(false) }
     var showPluginSettings by remember { mutableStateOf(false) }
     var showSaveTemplateDialog by remember { mutableStateOf(false) }
     var cropElementId by remember { mutableStateOf<String?>(null) }
@@ -372,22 +371,26 @@ fun PrintScreen(
                             textAlign = TextAlign.Center,
                         )
                     }
-                    FilledTonalIconButton(
-                        onClick = viewModel::addQrElement,
-                        modifier = Modifier.size(48.dp),
+                    FilledTonalButton(
+                        onClick = {
+                            haptics.perform(HapticEvent.Pick)
+                            showCodeSheet = true
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.QrCode2,
-                            contentDescription = tr(R.string.print_editor_add_qr),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
                         )
-                    }
-                    FilledTonalIconButton(
-                        onClick = viewModel::addBarcodeElement,
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Straighten,
-                            contentDescription = tr(R.string.print_editor_add_barcode),
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = tr(R.string.print_editor_codes),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
                         )
                     }
                     OutlinedButton(
@@ -659,6 +662,20 @@ fun PrintScreen(
                     Text(tr(R.string.print_cancel))
                 }
             },
+        )
+    }
+
+    if (showCodeSheet) {
+        CodeInsertSheet(
+            onAddQr = {
+                viewModel.addQrElement()
+                showCodeSheet = false
+            },
+            onAddBarcode = { type ->
+                viewModel.addBarcodeElement(type)
+                showCodeSheet = false
+            },
+            onDismiss = { showCodeSheet = false },
         )
     }
 

@@ -183,13 +183,13 @@ class PrintViewModel @Inject constructor(
         appendElement(element)
     }
 
-    /** Adds an empty linear barcode block (CODE128 by default). */
-    fun addBarcodeElement() {
+    /** Adds an empty linear barcode block of the given type (CODE128 by default). */
+    fun addBarcodeElement(type: BarcodeType = BarcodeType.CODE128) {
         val width = activeLabelWidthDots()
         val element = newElement(
             kind = ElementKind.BARCODE,
             fontSizeDots = (width / 9f).roundToInt().coerceIn(24, 64),
-        )
+        ).copy(barcodeType = type)
         appendElement(element)
     }
 

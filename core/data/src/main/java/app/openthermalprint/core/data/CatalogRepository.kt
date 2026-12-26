@@ -167,6 +167,7 @@ class CatalogRepository(context: Context) {
             }
             val items = ArrayList<LabelCatalogEntry>()
             val seenIds = HashSet<String>()
+            val kinds = LinkedHashSet<String>()
             val categories = LinkedHashSet<String>()
             val shapes = LinkedHashSet<String>()
             val tags = LinkedHashSet<String>()
@@ -182,6 +183,7 @@ class CatalogRepository(context: Context) {
                         if (load.fromCache) anyFromCache = true
                         load.error?.let { errors += "${sourceLabel(baseUrl)}: $it" }
                         if (generatedAt.isBlank()) generatedAt = load.data.generatedAt
+                        kinds += load.data.kinds
                         categories += load.data.categories
                         shapes += load.data.shapes
                         tags += load.data.tags
@@ -213,6 +215,7 @@ class CatalogRepository(context: Context) {
                 data = LabelCatalogIndex(
                     schema = CatalogFormat.INDEX_SCHEMA,
                     generatedAt = generatedAt,
+                    kinds = kinds.toList(),
                     categories = categories.toList(),
                     sizes = sizes.values.toList(),
                     shapes = shapes.toList(),

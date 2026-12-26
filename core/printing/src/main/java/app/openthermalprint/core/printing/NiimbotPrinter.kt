@@ -146,6 +146,8 @@ class NiimbotPrinter(
                 PrintTask.OLD_D11 -> printOldD11(raster, onProgress)
                 PrintTask.D110 -> printD110(raster, onProgress)
                 PrintTask.V4 -> printV4(raster, onProgress)
+                PrintTask.H1S -> printH1s(raster, onProgress)
+                PrintTask.D110MV4 -> printD110Mv4(raster, onProgress)
             }
         } finally {
             runCatching { close() }
@@ -366,6 +368,41 @@ class NiimbotPrinter(
         requireAck(transceive(CMD_END_PAGE, byteArrayOf(1), setOf(CMD_END_PAGE + 1)), "page end")
         waitPrintComplete(copies = 1, requirePageSettle = false)
         endPrint()
+    }
+
+    /** H1S: 2-byte PrintStart and 9-byte page size (rows, cols, copies, cutHeight, cutType). */
+    private suspend fun printH1s(raster: RasterImage, onProgress: (Float) -> Unit) {
+        requireAck(transceive(CMD_START_PRINT, u16(1), setOf(CMD_START_PRINT + 1)), "print start")
+        requireAck(transceive(CMD_START_PAGE, byteArrayOf(1), setOf(CMD_START_PAGE + 1)), "page start")
+        val size = u16(raster.height) + u16(raster.width) + u16(1) + u16(0) + byteArrayOf(0)
+        requireAck(transceive(CMD_SET_DIMENSION, size, setOf(CMD_SET_DIMENSION + 1)), "page size")
+        sendImage(raster, onProgress)
+        requireAck(
+            transceive(CMD_END_PAGE, byteArrayOf(1), setOf(CMD_END_PAGE + 1), timeout = 10_000),
+            "page end",
+        )
+        waitPrintComplete(copies = 1, requirePageSettle = false)
+        endPrint()
+    }
+
+    /** D110M v4 / B21 Pro: 9-byte PrintStart, 13-byte page size, one-way status before page. */
+    private suspend fun printD110Mv4(raster: RasterImage, onProgress: (Float) -> Unit) {
+        val start = u16(1) + byteArrayOf(0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00)
+        requireAck(transceive(CMD_START_PRINT, start, setOf(CMD_START_PRINT + 1)), "print start")
+        // Some B21 Pro units drop the first packet after PrintStart; a one-way status absorbs it.
+        sendPacket(CMD_GET_PRINT_STATUS, byteArrayOf(1))
+        val size = u16(raster.height) + u16(raster.width) + u16(1) + u16(0) +
+            byteArrayOf(0x00, 0x00, 0x00) + u16(0)
+        requireAck(transceive(CMD_SET_DIMENSION, size, setOf(CMD_SET_DIMENSION + 1)), "page size")
+        sendImage(raster, onProgress)
+        requireAck(
+            transceive(CMD_END_PAGE, byteArrayOf(1), setOf(CMD_END_PAGE + 1), timeout = 10_000),
+            "page end",
+        )
+        waitPrintComplete(copies = 1, requirePageSettle = false)
+        endPrint()
+        // B21 Pro drops the first packet after PrintEnd; send a one-way heartbeat to absorb it.
+        sendPacket(CMD_HEARTBEAT, byteArrayOf(HEARTBEAT_ADVANCED1.toByte()))
     }
 
     private suspend fun endPrint() {
@@ -741,7 +778,7 @@ class NiimbotPrinter(
 
     private data class NiimbotPacket(val type: Int, val data: ByteArray)
 
-    internal enum class PrintTask { V4, D110, OLD_D11 }
+    internal enum class PrintTask { V4, D110, OLD_D11, H1S, D110MV4 }
 
     companion object {
         val SERVICE_UUID: UUID = UUID.fromString("e7810a71-73ae-499d-8c15-faa9aef0c3f2")
@@ -790,8 +827,15 @@ class NiimbotPrinter(
         internal fun taskFor(driverId: String): PrintTask = when (driverId) {
             Drivers.NIIMBOT_D11 -> PrintTask.OLD_D11
             Drivers.NIIMBOT_D110 -> PrintTask.D110
-            // B1/B21/B2 and B21S use the 7-byte PrintStart + 6-byte page size task.
-            else -> PrintTask.V4
+            // Catalog Niimbot variants: d110/D101/D110M use the D110 flow, d11_v1 uses
+            // the old height-only sequence, everything else uses the 7-byte V4 task.
+            else -> when (Drivers.builtinSpec(driverId)?.variant) {
+                "d11_v1" -> PrintTask.OLD_D11
+                "d110" -> PrintTask.D110
+                "h1s" -> PrintTask.H1S
+                "d110mv4" -> PrintTask.D110MV4
+                else -> PrintTask.V4
+            }
         }
 
         /** 7-byte V4/B1 PrintStart payload: total pages (u16), four zero flags, color. */

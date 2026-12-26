@@ -277,7 +277,7 @@ class CatalogFormatTest {
 
     @Test
     fun validatesBaseUrlsAndRelativePaths() {
-        assertTrue(CatalogFormat.isValidBaseUrl("http://10.0.2.2:8000/"))
+        assertTrue(CatalogFormat.isValidBaseUrl("http://192.0.2.10:8000/"))
         assertTrue(CatalogFormat.isValidBaseUrl("https://example.github.io/repo"))
         assertFalse(CatalogFormat.isValidBaseUrl(""))
         assertFalse(CatalogFormat.isValidBaseUrl("ftp://example.com"))
@@ -301,8 +301,8 @@ class CatalogFormatTest {
         assertFalse(CatalogFormat.isSafeRelativeUrl("a\u0000b.zip"))
 
         assertEquals(
-            "http://10.0.2.2:8000/index-official.json",
-            CatalogFormat.resolveCatalogUrl("http://10.0.2.2:8000", "index-official.json"),
+            "http://192.0.2.10:8000/index-official.json",
+            CatalogFormat.resolveCatalogUrl("http://192.0.2.10:8000", "index-official.json"),
         )
         assertEquals(
             "https://example.github.io/repo/official/a/a.zip",
@@ -316,14 +316,14 @@ class CatalogFormatTest {
             listOf(
                 " https://example.com/catalog ",
                 "https://EXAMPLE.com/catalog/",
-                "http://10.0.2.2:8000",
+                "http://192.0.2.10:8000",
                 "https://mirror.example.org/labels/",
             ),
         )
         assertEquals(
             listOf(
                 "https://example.com/catalog/",
-                "http://10.0.2.2:8000/",
+                "http://192.0.2.10:8000/",
                 "https://mirror.example.org/labels/",
             ),
             sources,

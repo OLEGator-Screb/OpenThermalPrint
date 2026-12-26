@@ -70,6 +70,7 @@ data class LabelCatalogIndex(
     val schema: Int = 1,
     val generatedAt: String = "",
     /** Filter values published by the repository so the app updates them on refresh. */
+    val kinds: List<String> = emptyList(),
     val categories: List<String> = emptyList(),
     val sizes: List<LabelCatalogSize> = emptyList(),
     val shapes: List<String> = emptyList(),
@@ -79,6 +80,7 @@ data class LabelCatalogIndex(
 
 /** Effective filter values: repository-declared values first, then values used by entries. */
 data class LabelCatalogFacets(
+    val kinds: List<String> = emptyList(),
     val categories: List<String> = emptyList(),
     val sizes: List<LabelCatalogSize> = emptyList(),
     val shapes: List<String> = emptyList(),
@@ -99,6 +101,8 @@ data class LabelCatalogEntry(
     val url: String,
     /** Optional relative path to a preview image shown in the catalog. */
     val preview: String = "",
+    /** Top-level catalog group, for example Labels, Borders, Shapes or Icons. */
+    val kind: String = "",
     /** Optional category used by the store filters. */
     val category: String = "",
     /** Optional search keywords. */
@@ -158,6 +162,7 @@ fun collectLabelFacets(index: LabelCatalogIndex): LabelCatalogFacets {
         return result
     }
 
+    val kinds = mergeValues(index.kinds, index.items.map { it.kind })
     val categories = mergeValues(index.categories, index.items.map { it.category })
     val shapes = mergeValues(index.shapes, index.items.map { it.resolvedShape() })
     val tags = mergeValues(index.tags, index.items.flatMap { it.tags })
@@ -179,6 +184,7 @@ fun collectLabelFacets(index: LabelCatalogIndex): LabelCatalogFacets {
         )
         .forEach(::addSize)
     return LabelCatalogFacets(
+        kinds = kinds,
         categories = categories,
         sizes = sizes.values.toList(),
         shapes = shapes,
@@ -255,6 +261,7 @@ object CatalogFormat {
     /** Validates a label index and returns it for chaining. */
     fun validateLabelIndex(index: LabelCatalogIndex): LabelCatalogIndex {
         require(index.schema == INDEX_SCHEMA) { "Unsupported catalog schema: ${index.schema}" }
+        validateFilterValues("kinds", index.kinds)
         validateFilterValues("categories", index.categories)
         validateFilterValues("shapes", index.shapes)
         validateFilterValues("tags", index.tags)
@@ -290,6 +297,9 @@ object CatalogFormat {
                 require(isSafeRelativeUrl(entry.preview)) {
                     "Catalog entry ${entry.id} has an unsafe preview url"
                 }
+            }
+            require(entry.kind.length <= MAX_FILTER_VALUE_LENGTH) {
+                "Catalog entry ${entry.id} has a kind that is too long"
             }
             require(entry.shape.length <= MAX_FILTER_VALUE_LENGTH) {
                 "Catalog entry ${entry.id} has a shape that is too long"
