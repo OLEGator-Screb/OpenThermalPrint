@@ -24,16 +24,6 @@ def make_valid_payload() -> dict:
         "app_version": "1.0.2",
         "app_build": 102,
         "printer_model": "Xprinter XP-58",
-        "settings": {
-            "theme": "system",
-            "dynamic_color": True,
-            "haptics": "system",
-            "animation": "system",
-            "language": "system",
-            "accent": "blue",
-            "battery_display": "percentage",
-            "auto_update_check": True,
-        },
     }
 
 
@@ -134,12 +124,10 @@ class FeedbackServerTests(unittest.TestCase):
 
         record = json.loads(lines[0])
         self.assertEqual(set(record), set(payload) | {"received_at"})
-        self.assertEqual(set(record["settings"]), set(payload["settings"]))
         self.assertEqual(record["answer"], payload["answer"])
         self.assertEqual(record["app_version"], payload["app_version"])
         self.assertEqual(record["app_build"], payload["app_build"])
         self.assertEqual(record["printer_model"], payload["printer_model"])
-        self.assertEqual(record["settings"], payload["settings"])
         self.assertRegex(
             record["received_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$"
         )
@@ -211,20 +199,12 @@ class FeedbackServerTests(unittest.TestCase):
         invalid_payloads.append(("empty printer_model", payload))
 
         payload = make_valid_payload()
-        payload["settings"]["extra_setting"] = "x"
-        invalid_payloads.append(("unknown settings key", payload))
+        payload["settings"] = {"theme": "system"}
+        invalid_payloads.append(("settings must not be sent", payload))
 
         payload = make_valid_payload()
-        del payload["settings"]["theme"]
-        invalid_payloads.append(("missing settings key", payload))
-
-        payload = make_valid_payload()
-        payload["settings"]["dynamic_color"] = "yes"
-        invalid_payloads.append(("wrong settings bool type", payload))
-
-        payload = make_valid_payload()
-        payload["settings"]["language"] = "en\n"
-        invalid_payloads.append(("control character in settings", payload))
+        payload["printer_model"] = "Printer\nInjected"
+        invalid_payloads.append(("control character in printer_model", payload))
 
         invalid_payloads.append(("non-object JSON", [1, 2, 3]))
 

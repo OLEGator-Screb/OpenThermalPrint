@@ -96,8 +96,8 @@ automatically.
 - Firmware version, paper, lid, and RFID status for supported printers
 - Niimbot roll detection: width, label height, gap, media type, and remaining labels
 - **Apply roll size** button in printer settings
-- Optional one-time anonymous feedback prompt after the first print (app version, app
-  settings, and printer model only); can be disabled in Settings
+- Optional one-time anonymous feedback prompt after the first print (app version and
+  printer model only); can be disabled in Settings
 - Settings links to GitHub and the project website, plus a GitHub bug-report form
 
 ## Label editor

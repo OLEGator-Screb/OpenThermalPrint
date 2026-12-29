@@ -69,24 +69,14 @@ Headers:
   `application/json; charset=utf-8` is accepted)
 - Request body must be at most `8192` bytes
 
-Request body: a JSON object with exactly these fields and no extra keys:
+Request body: a JSON object with exactly these fields and no extra keys (no app settings, account, device ID, printer name, address, label content, or diagnostic logs):
 
 ```json
 {
   "answer": "yes",
   "app_version": "1.2.0",
   "app_build": 13,
-  "printer_model": "Phomemo M220",
-  "settings": {
-    "theme": "SYSTEM",
-    "dynamic_color": true,
-    "haptics": "FULL",
-    "animation": "NORMAL",
-    "language": "system",
-    "accent": "AMBER",
-    "battery_display": "TEXT",
-    "auto_update_check": true
-  }
+  "printer_model": "Phomemo M220"
 }
 ```
 
@@ -97,11 +87,7 @@ Field rules:
 | `answer` | string | Exactly `"yes"` or `"no"` |
 | `app_version` | string | Non-empty, at most 40 characters; letters, digits, `.`, `_`, `+`, `-`, and space only |
 | `app_build` | integer | Not boolean; `0` to `2147483647` |
-| `printer_model` | string | Non-empty, at most 120 characters |
-| `settings` | object | Exactly the eight keys shown above, all required |
-| `settings.dynamic_color` | boolean | Required boolean |
-| `settings.auto_update_check` | boolean | Required boolean |
-| `settings.theme`, `haptics`, `animation`, `language`, `accent`, `battery_display` | string | Non-empty, at most 40 characters, no control characters |
+| `printer_model` | string | Non-empty, at most 120 characters, no control characters |
 
 Responses:
 
@@ -120,7 +106,7 @@ fields plus a server-generated `received_at` UTC timestamp (`YYYY-MM-DDTHH:MM:SS
 to the JSONL file. For example:
 
 ```json
-{"received_at":"2026-01-31T12:34:56Z","answer":"yes","app_version":"1.2.0","app_build":13,"printer_model":"Phomemo M220","settings":{"theme":"SYSTEM","haptics":"FULL","animation":"NORMAL","language":"system","accent":"AMBER","battery_display":"TEXT","dynamic_color":true,"auto_update_check":true}}
+{"received_at":"2026-01-31T12:34:56Z","answer":"yes","app_version":"1.2.0","app_build":13,"printer_model":"Phomemo M220"}
 ```
 
 ### `GET /api/feedback/health`

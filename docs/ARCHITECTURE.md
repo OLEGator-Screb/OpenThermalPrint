@@ -52,7 +52,7 @@ reverse-engineering. They still need testing on real hardware.
   catalog on the Labels tab.
 - Material 3 UI, haptic feedback, print history, settings, onboarding, share target.
 - Replaceable JSON translation packs.
-- Optional anonymous post-print feedback (app version, settings, printer model) backed by
+- Optional anonymous post-print feedback (app version, printer model) backed by
   a small stdlib Python endpoint in `server/`.
 
 **Not planned**

@@ -25,9 +25,9 @@ data class FeedbackPrompt(
 /**
  * Tracks the one-time post-print feedback prompt and sends the anonymous answer.
  *
- * Nothing is sent without an explicit Yes/No tap. The payload contains only the app version,
- * app settings and printer model; there is no account, device ID, printer name, address,
- * label content or diagnostic log.
+ * Nothing is sent without an explicit Yes/No tap. The payload contains only the answer,
+ * app version and printer model; there is no account, device ID, printer name, address,
+ * label content, app settings or diagnostic log.
  */
 class FeedbackRepository(
     context: Context,
@@ -90,7 +90,6 @@ class FeedbackRepository(
             appVersion = version,
             appBuild = build,
             printerModel = prompt.printerModel,
-            settings = settings.state.value,
         )
         return try {
             withContext(Dispatchers.IO) { send(payload) }

@@ -47,23 +47,8 @@ TOP_LEVEL_KEYS = frozenset(
         "app_version",
         "app_build",
         "printer_model",
-        "settings",
     }
 )
-
-SETTING_STRING_FIELDS = (
-    "theme",
-    "haptics",
-    "animation",
-    "language",
-    "accent",
-    "battery_display",
-)
-SETTING_BOOL_FIELDS = (
-    "dynamic_color",
-    "auto_update_check",
-)
-SETTINGS_KEYS = frozenset(SETTING_STRING_FIELDS) | frozenset(SETTING_BOOL_FIELDS)
 
 ALLOWED_ANSWERS = frozenset({"yes", "no"})
 APP_VERSION_RE = re.compile(r"[A-Za-z0-9._+ -]{1,40}")
@@ -102,38 +87,6 @@ def _require_string(
     return value
 
 
-def validate_settings(settings: object) -> dict[str, object]:
-    if not isinstance(settings, dict):
-        raise ValidationError("settings must be an object")
-
-    keys = set(settings.keys())
-    missing = SETTINGS_KEYS - keys
-    if missing:
-        raise ValidationError(
-            "missing settings field(s): " + ", ".join(sorted(missing))
-        )
-    unknown = keys - SETTINGS_KEYS
-    if unknown:
-        raise ValidationError(
-            "unknown settings field(s): " + ", ".join(sorted(str(key) for key in unknown))
-        )
-
-    clean: dict[str, object] = {}
-    for key in SETTING_STRING_FIELDS:
-        clean[key] = _require_string(
-            settings[key],
-            f"settings.{key}",
-            40,
-            forbid_controls=True,
-        )
-    for key in SETTING_BOOL_FIELDS:
-        value = settings[key]
-        if not isinstance(value, bool):
-            raise ValidationError(f"settings.{key} must be a boolean")
-        clean[key] = value
-    return clean
-
-
 def validate_payload(payload: object) -> dict[str, object]:
     if not isinstance(payload, dict):
         raise ValidationError("body must be a JSON object")
@@ -165,16 +118,15 @@ def validate_payload(payload: object) -> dict[str, object]:
     if app_build < 0 or app_build > MAX_APP_BUILD:
         raise ValidationError("app_build is out of range")
 
-    printer_model = _require_string(payload["printer_model"], "printer_model", 120)
-
-    settings = validate_settings(payload["settings"])
+    printer_model = _require_string(
+        payload["printer_model"], "printer_model", 120, forbid_controls=True
+    )
 
     return {
         "answer": answer,
         "app_version": app_version,
         "app_build": app_build,
         "printer_model": printer_model,
-        "settings": settings,
     }
 
 
