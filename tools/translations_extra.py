@@ -217,10 +217,10 @@ RU_EXTRA = {
     "feedback_send_failed": "Не удалось отправить отзыв. Попробуйте позже.",
     "feedback_sending": "Отправка…",
     "settings_feedback_prompt_section": "Обратная связь",
-    "settings_feedback_prompt": "Спрашивать после первой печати",
-    "settings_feedback_prompt_summary": "Показывает кнопку «Отправить отзыв» после первой печати. Передаются только обезличенные версия приложения и модель принтера — без аккаунта и персональных данных.",
+    "settings_feedback_prompt": "Спрашивать после первой печати на новой модели",
+    "settings_feedback_prompt_summary": "Показывает кнопку «Отправить отзыв» один раз после первой печати на каждой новой модели принтера. Передаются только обезличенные версия приложения и модель принтера — без аккаунта и персональных данных.",
     "settings_feedback_disable_title": "Отключить запрос отзыва?",
-    "settings_feedback_disable_body": "В отзыве передаются только обезличенные данные: версия приложения и модель принтера. Аккаунт, имя, содержимое этикеток и контакты не передаются. Отключить запрос?",
+    "settings_feedback_disable_body": "Автоматические запросы отзыва передают только обезличенные данные: версию приложения и модель принтера. Аккаунт, имя, содержимое этикеток и контакты не передаются. Отключить запрос после печати?",
     "settings_feedback_disable_confirm": "Отключить",
     "settings_cancel": "Отмена",
     "settings_links_title": "Ссылки",
@@ -228,6 +228,8 @@ RU_EXTRA = {
     "settings_website": "Сайт",
     "settings_report_bug": "Сообщить об ошибке",
     "settings_report_bug_summary": "Открывает форму Issue на GitHub. При необходимости приложите журнал диагностики и никогда не добавляйте ключи или пароли.",
+    "feedback_no_printer": "Сначала добавьте принтер, чтобы отправить отзыв.",
+    "settings_feedback_send": "Отправить отзыв",
 }
 
 ES_EXTRA = {
@@ -569,10 +571,10 @@ ES_EXTRA = {
     "feedback_send_failed": "No se pudieron enviar los comentarios. Inténtalo más tarde.",
     "feedback_sending": "Enviando…",
     "settings_feedback_prompt_section": "Comentarios",
-    "settings_feedback_prompt": "Preguntar tras la primera impresión",
-    "settings_feedback_prompt_summary": "Muestra el botón Enviar comentarios tras la primera impresión. Solo envía la versión de la app y el modelo de impresora anonimizados, sin cuenta ni datos personales.",
+    "settings_feedback_prompt": "Preguntar tras la primera impresión en un modelo nuevo",
+    "settings_feedback_prompt_summary": "Muestra el botón Enviar comentarios una vez tras la primera impresión en cada nuevo modelo de impresora. Solo envía la versión de la app y el modelo de impresora anonimizados, sin cuenta ni datos personales.",
     "settings_feedback_disable_title": "¿Desactivar solicitud de comentarios?",
-    "settings_feedback_disable_body": "Los comentarios tras la impresión envían solo datos anonimizados: versión de la app y modelo de impresora. No se incluyen cuenta, nombre, contenido de etiquetas ni datos de contacto. ¿Desactivar la solicitud?",
+    "settings_feedback_disable_body": "Las solicitudes automáticas de comentarios envían solo datos anonimizados: versión de la app y modelo de impresora. No se incluyen cuenta, nombre, contenido de etiquetas ni datos de contacto. ¿Desactivar la solicitud tras la impresión?",
     "settings_feedback_disable_confirm": "Desactivar",
     "settings_cancel": "Cancelar",
     "settings_links_title": "Enlaces",
@@ -580,6 +582,8 @@ ES_EXTRA = {
     "settings_website": "Sitio web",
     "settings_report_bug": "Informar de un error",
     "settings_report_bug_summary": "Abre un formulario de issue en GitHub. Adjunta registros de diagnóstico solo si es necesario y nunca incluyas claves ni contraseñas.",
+    "feedback_no_printer": "Añade una impresora primero para enviar comentarios.",
+    "settings_feedback_send": "Enviar comentarios",
 }
 
 DE_EXTRA = {
@@ -922,10 +926,10 @@ DE_EXTRA = {
     "feedback_send_failed": "Feedback konnte nicht gesendet werden. Versuche es später erneut.",
     "feedback_sending": "Wird gesendet…",
     "settings_feedback_prompt_section": "Feedback",
-    "settings_feedback_prompt": "Nach dem ersten Druck fragen",
-    "settings_feedback_prompt_summary": "Zeigt nach dem ersten Druck die Schaltfläche Feedback senden. Überträgt nur anonymisierte App-Version und Druckermodell — kein Konto und keine persönlichen Daten.",
+    "settings_feedback_prompt": "Nach dem ersten Druck auf einem neuen Modell fragen",
+    "settings_feedback_prompt_summary": "Zeigt die Schaltfläche Feedback senden einmal nach dem ersten Druck auf jedem neuen Druckermodell. Überträgt nur anonymisierte App-Version und Druckermodell — kein Konto und keine persönlichen Daten.",
     "settings_feedback_disable_title": "Feedback-Hinweis deaktivieren?",
-    "settings_feedback_disable_body": "Das Feedback nach dem Druck sendet nur anonymisierte Daten: App-Version und Druckermodell. Konto, Name, Etiketteninhalt und Kontaktdaten sind nicht enthalten. Hinweis deaktivieren?",
+    "settings_feedback_disable_body": "Automatische Feedback-Hinweise senden nur anonymisierte Daten: App-Version und Druckermodell. Konto, Name, Etiketteninhalt und Kontaktdaten sind nicht enthalten. Hinweis nach dem Druck deaktivieren?",
     "settings_feedback_disable_confirm": "Deaktivieren",
     "settings_cancel": "Abbrechen",
     "settings_links_title": "Links",
@@ -933,4 +937,6 @@ DE_EXTRA = {
     "settings_website": "Website",
     "settings_report_bug": "Fehler melden",
     "settings_report_bug_summary": "Öffnet ein GitHub-Issue-Formular. Füge Diagnoseprotokolle nur bei Bedarf hinzu und niemals Schlüssel oder Passwörter.",
+    "feedback_no_printer": "Füge zuerst einen Drucker hinzu, um Feedback zu senden.",
+    "settings_feedback_send": "Feedback senden",
 }

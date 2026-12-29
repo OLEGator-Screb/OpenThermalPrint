@@ -16,7 +16,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,8 +37,9 @@ import app.openthermalprint.core.haptics.LocalHaptics
 import app.openthermalprint.core.i18n.tr
 
 /**
- * Floating prompt shown after the first finished print. Tapping "Send feedback" asks whether
- * printing worked and sends only the anonymized payload after the user picks Yes or No.
+ * Floating prompt shown once after the first finished print on a new printer model, or opened
+ * from Settings. Tapping "Send feedback" asks whether printing worked and sends only the
+ * anonymized payload after the user picks Yes or No.
  */
 @Composable
 fun FeedbackPromptCard(
@@ -51,9 +52,9 @@ fun FeedbackPromptCard(
     val haptics = LocalHaptics.current
     var showDialog by remember { mutableStateOf(false) }
 
-    ElevatedCard(
+    Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
+        colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
     ) {

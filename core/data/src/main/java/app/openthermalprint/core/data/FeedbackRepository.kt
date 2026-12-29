@@ -17,13 +17,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-/** The printer the first finished print used; it is the only printer data sent. */
+/** The printer model the feedback refers to; it is the only printer data sent. */
 data class FeedbackPrompt(
     val printerModel: String,
 )
 
 /**
- * Tracks the one-time post-print feedback prompt and sends the anonymous answer.
+ * Tracks the post-print feedback prompt and sends the anonymous answer.
+ *
+ * The automatic prompt is shown once per newly used printer model after its first finished
+ * print, and can also be opened manually from Settings.
  *
  * Nothing is sent without an explicit Yes/No tap. The payload contains only the answer,
  * app version and printer model; there is no account, device ID, printer name, address,
@@ -44,46 +47,41 @@ class FeedbackRepository(
     private val _pending = MutableStateFlow(readPending())
     val pending: StateFlow<FeedbackPrompt?> = _pending.asStateFlow()
 
-    /** Called once after the first non-cancelled print attempt finishes. */
+    /**
+     * Called after a non-cancelled print attempt finishes. Queues the prompt only for the
+     * first finished print of a printer model that has not been prompted before.
+     */
     fun onPrintFinished(printer: PrinterConfig) {
         if (!settings.state.value.feedbackPrompt) return
         synchronized(lock) {
-            if (prefs.getBoolean(KEY_SHOWN, false) ||
-                prefs.getBoolean(KEY_PENDING, false) ||
-                _pending.value != null
-            ) {
-                return
-            }
-            val model = clean(
-                PrinterModels.fromDriver(printer.driverId)?.name ?: printer.driverId,
-                120,
-            ).ifBlank { "unknown" }
-            prefs.edit()
-                .putBoolean(KEY_PENDING, true)
-                .putString(KEY_MODEL, model)
-                .apply()
-            _pending.value = FeedbackPrompt(printerModel = model)
-            AppLog.i("Feedback", "first print finished; feedback prompt queued")
+            val key = modelKey(printer)
+            if (key.isBlank() || wasPrompted(key)) return
+            if (prefs.getBoolean(KEY_PENDING, false) || _pending.value != null) return
+            queuePromptLocked(printerModel(printer), key)
+            AppLog.i("Feedback", "first print for model finished; feedback prompt queued")
         }
     }
 
-    /** Hides the prompt for good (user answered or dismissed it, or disabled the prompt). */
+    /** Opens the prompt from the Settings button, regardless of automatic prompt state. */
+    fun requestManual(printer: PrinterConfig?) {
+        synchronized(lock) {
+            if (prefs.getBoolean(KEY_PENDING, false) || _pending.value != null) return
+            val model = printer?.let(::printerModel) ?: "unknown"
+            val key = printer?.let(::modelKey)?.takeIf { it.isNotBlank() }
+            queuePromptLocked(model, key)
+        }
+    }
+
+    /** Hides the prompt for good (user answered or dismissed it). */
     fun dismissPrompt() {
         synchronized(lock) {
-            prefs.edit()
-                .putBoolean(KEY_PENDING, false)
-                .putBoolean(KEY_SHOWN, true)
-                .apply()
-            _pending.value = null
+            completePromptLocked()
         }
     }
 
     /** Sends the user's Yes/No answer and clears the prompt on success. */
     suspend fun submit(worked: Boolean): Result<Unit> {
         val prompt = _pending.value ?: return Result.failure(IllegalStateException("No feedback pending"))
-        if (!settings.state.value.feedbackPrompt) {
-            return Result.failure(IllegalStateException("Feedback is disabled"))
-        }
         val (version, build) = appVersion()
         val payload = buildFeedbackPayload(
             worked = worked,
@@ -93,7 +91,7 @@ class FeedbackRepository(
         )
         return try {
             withContext(Dispatchers.IO) { send(payload) }
-            dismissPrompt()
+            synchronized(lock) { completePromptLocked() }
             AppLog.i("Feedback", "feedback sent")
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -103,6 +101,43 @@ class FeedbackRepository(
             Result.failure(e)
         }
     }
+
+    private fun queuePromptLocked(model: String, key: String?) {
+        val editor = prefs.edit()
+            .putBoolean(KEY_PENDING, true)
+            .putString(KEY_MODEL, model)
+        if (key != null) editor.putString(KEY_MODEL_KEY, key) else editor.remove(KEY_MODEL_KEY)
+        editor.apply()
+        _pending.value = FeedbackPrompt(printerModel = model)
+    }
+
+    private fun completePromptLocked() {
+        val key = prefs.getString(KEY_MODEL_KEY, null)
+        val editor = prefs.edit()
+            .putBoolean(KEY_PENDING, false)
+            .remove(KEY_MODEL)
+            .remove(KEY_MODEL_KEY)
+        if (!key.isNullOrBlank()) {
+            val prompted = prefs.getStringSet(KEY_PROMPTED_MODELS, emptySet())
+                .orEmpty()
+                .toMutableSet()
+            prompted.add(key)
+            editor.putStringSet(KEY_PROMPTED_MODELS, prompted)
+        }
+        editor.apply()
+        _pending.value = null
+    }
+
+    private fun wasPrompted(key: String): Boolean =
+        prefs.getStringSet(KEY_PROMPTED_MODELS, emptySet()).orEmpty().contains(key)
+
+    private fun printerModel(printer: PrinterConfig): String = clean(
+        PrinterModels.fromDriver(printer.driverId)?.name ?: printer.driverId,
+        120,
+    ).ifBlank { "unknown" }
+
+    private fun modelKey(printer: PrinterConfig): String =
+        clean(printer.driverId, 120).ifBlank { clean(printer.name, 120) }
 
     private fun send(payload: FeedbackPayload) {
         val body = json.encodeToString(FeedbackPayload.serializer(), payload).toByteArray(Charsets.UTF_8)
@@ -131,7 +166,7 @@ class FeedbackRepository(
     }
 
     private fun readPending(): FeedbackPrompt? {
-        if (!prefs.getBoolean(KEY_PENDING, false) || prefs.getBoolean(KEY_SHOWN, false)) return null
+        if (!prefs.getBoolean(KEY_PENDING, false)) return null
         val model = prefs.getString(KEY_MODEL, null).orEmpty()
         if (model.isBlank()) return null
         return FeedbackPrompt(printerModel = model)
@@ -154,9 +189,10 @@ class FeedbackRepository(
 
     private companion object {
         const val PREFS_NAME = "openthermalprint_feedback"
-        const val KEY_SHOWN = "prompt_shown"
         const val KEY_PENDING = "prompt_pending"
         const val KEY_MODEL = "printer_model"
+        const val KEY_MODEL_KEY = "printer_model_key"
+        const val KEY_PROMPTED_MODELS = "prompted_models"
         const val TIMEOUT_MS = 10_000
     }
 }

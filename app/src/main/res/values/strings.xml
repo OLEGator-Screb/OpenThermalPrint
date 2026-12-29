@@ -42,4 +42,5 @@
     <string name="feedback_sent">Thanks for the feedback</string>
     <string name="feedback_send_failed">Could not send feedback. Try again later.</string>
     <string name="feedback_sending">Sending…</string>
+    <string name="feedback_no_printer">Add a printer first to send feedback.</string>
 </resources>

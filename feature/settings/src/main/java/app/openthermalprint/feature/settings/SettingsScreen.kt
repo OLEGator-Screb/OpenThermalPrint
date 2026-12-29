@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.BugReport
@@ -52,7 +53,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -124,6 +125,7 @@ fun SettingsScreen(
     onAutoUpdateCheckChange: (Boolean) -> Unit,
     feedbackPromptEnabled: Boolean,
     onFeedbackPromptChange: (Boolean) -> Unit,
+    onSendFeedback: () -> Unit,
     modifier: Modifier = Modifier,
     updateViewModel: UpdateViewModel = hiltViewModel(),
     catalogSourcesViewModel: CatalogSourcesViewModel = hiltViewModel(),
@@ -431,6 +433,21 @@ fun SettingsScreen(
                         }
                     },
                 )
+            }
+            OutlinedButton(
+                onClick = {
+                    haptics.perform(HapticEvent.Pick)
+                    onSendFeedback()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.Send,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(tr(R.string.settings_feedback_send))
             }
         }
 
@@ -952,9 +969,9 @@ private fun SettingsSection(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        ElevatedCard(
+        Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.elevatedCardColors(
+            colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
         ) {

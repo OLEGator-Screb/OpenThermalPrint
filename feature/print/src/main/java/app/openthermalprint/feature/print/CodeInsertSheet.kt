@@ -14,7 +14,7 @@ import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material.icons.outlined.ViewStream
 import androidx.compose.material.icons.outlined.ViewWeek
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -119,7 +119,7 @@ private fun CodeChoiceCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ElevatedCard(
+    Card(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         modifier = modifier.heightIn(min = 88.dp),

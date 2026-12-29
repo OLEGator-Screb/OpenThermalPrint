@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import app.openthermalprint.R
 import app.openthermalprint.core.data.FeedbackPrompt
 import app.openthermalprint.core.data.FeedbackRepository
+import app.openthermalprint.core.data.PrintJobRepository
+import app.openthermalprint.core.data.PrinterRepository
 import app.openthermalprint.core.i18n.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -18,6 +20,8 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class FeedbackViewModel @Inject constructor(
     private val repository: FeedbackRepository,
+    private val printers: PrinterRepository,
+    private val jobs: PrintJobRepository,
 ) : ViewModel() {
 
     val prompt: StateFlow<FeedbackPrompt?> = repository.pending
@@ -42,6 +46,16 @@ class FeedbackViewModel @Inject constructor(
                 },
             )
         }
+    }
+
+    fun openManualPrompt() {
+        val printer = jobs.jobs.value.firstOrNull()?.printer
+            ?: printers.printers.value.lastOrNull()
+        if (printer == null) {
+            _messages.trySend(UiText.res(R.string.feedback_no_printer))
+            return
+        }
+        repository.requestManual(printer)
     }
 
     fun dismiss() {

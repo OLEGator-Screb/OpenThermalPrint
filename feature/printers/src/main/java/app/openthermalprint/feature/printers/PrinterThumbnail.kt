@@ -42,14 +42,6 @@ fun PrinterThumbnail(model: PrinterModel, modifier: Modifier = Modifier) {
         val top = h * 0.40f
         val radius = CornerRadius(w * 0.07f, w * 0.07f)
 
-        // Soft shadow under the device.
-        drawRoundRect(
-            color = Color.Black.copy(alpha = 0.18f),
-            topLeft = Offset(left + 2f, top + bodyHeight - 2f),
-            size = Size(bodyWidth, bodyHeight * 0.5f),
-            cornerRadius = radius,
-        )
-
         // Paper / label sticking out of the top.
         val paperWidth = bodyWidth * if (portable) 0.68f else 0.76f
         val paperLeft = left + (bodyWidth - paperWidth) / 2f

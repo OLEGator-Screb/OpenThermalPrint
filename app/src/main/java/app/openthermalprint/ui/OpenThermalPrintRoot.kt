@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -296,6 +297,10 @@ fun OpenThermalPrintRoot(
                     onAutoUpdateCheckChange = onAutoUpdateCheckChange,
                     feedbackPromptEnabled = feedbackPromptEnabled,
                     onFeedbackPromptChange = onFeedbackPromptChange,
+                    onSendFeedback = {
+                        haptics.perform(HapticEvent.Pick)
+                        feedbackViewModel.openManualPrompt()
+                    },
                 )
             }
             composable<LanguagesRoute> {
@@ -307,11 +312,12 @@ fun OpenThermalPrintRoot(
         }
         }
         AnimatedVisibility(
-            visible = feedbackPrompt != null && feedbackPromptEnabled,
+            visible = feedbackPrompt != null,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
