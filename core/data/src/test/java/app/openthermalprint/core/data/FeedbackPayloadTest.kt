@@ -14,7 +14,7 @@ class FeedbackPayloadTest {
     fun payloadContainsOnlyAnswerVersionAndPrinterModel() {
         val payload = buildFeedbackPayload(
             worked = true,
-            appVersion = "1.2.0",
+            appVersion = "1.2.1",
             appBuild = 13,
             printerModel = "Phomemo M220",
         )
@@ -30,7 +30,7 @@ class FeedbackPayloadTest {
             root.keys,
         )
         assertEquals("yes", root["answer"]?.jsonPrimitive?.content)
-        assertEquals("1.2.0", root["app_version"]?.jsonPrimitive?.content)
+        assertEquals("1.2.1", root["app_version"]?.jsonPrimitive?.content)
         assertEquals("13", root["app_build"]?.jsonPrimitive?.content)
         assertEquals("Phomemo M220", root["printer_model"]?.jsonPrimitive?.content)
         assertFalse(json.contains("settings"))
@@ -44,14 +44,14 @@ class FeedbackPayloadTest {
     fun negativeAnswerIsEncoded() {
         val payload = buildFeedbackPayload(
             worked = false,
-            appVersion = "1.2.0",
+            appVersion = "1.2.1",
             appBuild = 13,
             printerModel = "Niimbot B21S",
         )
         assertEquals(
             FeedbackPayload(
                 answer = "no",
-                appVersion = "1.2.0",
+                appVersion = "1.2.1",
                 appBuild = 13,
                 printerModel = "Niimbot B21S",
             ),

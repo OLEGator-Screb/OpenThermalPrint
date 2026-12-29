@@ -6,7 +6,7 @@
 
 - Platform: Android 8.0+ (minSdk 26)
 - Stack: Kotlin, Jetpack Compose, Material 3
-- Version: 1.2.0
+- Version: 1.2.1
 - Price and privacy: free, open source, no ads, no tracking, no account required; optional anonymous post-print feedback sends only app version and printer model
 - Connections: Bluetooth Classic (SPP), Bluetooth LE (BLE), TCP
 - Printer support: 195+ models across 12+ families — Phomemo, Niimbot, Cat / Meow, V5, Luck, Marklife, PeriPage, ToPrint, Eleph, Funny LX, InstaPrint, YK Astra, plus ESC/POS, TSPL and CPCL

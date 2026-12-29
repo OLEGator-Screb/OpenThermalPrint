@@ -74,8 +74,8 @@ Request body: a JSON object with exactly these fields and no extra keys (no app 
 ```json
 {
   "answer": "yes",
-  "app_version": "1.2.0",
-  "app_build": 13,
+  "app_version": "1.2.1",
+  "app_build": 14,
   "printer_model": "Phomemo M220"
 }
 ```
@@ -106,7 +106,7 @@ fields plus a server-generated `received_at` UTC timestamp (`YYYY-MM-DDTHH:MM:SS
 to the JSONL file. For example:
 
 ```json
-{"received_at":"2026-01-31T12:34:56Z","answer":"yes","app_version":"1.2.0","app_build":13,"printer_model":"Phomemo M220"}
+{"received_at":"2026-01-31T12:34:56Z","answer":"yes","app_version":"1.2.1","app_build":14,"printer_model":"Phomemo M220"}
 ```
 
 ### `GET /api/feedback/health`
