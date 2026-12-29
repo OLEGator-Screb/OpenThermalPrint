@@ -7,14 +7,18 @@ import app.openthermalprint.core.data.FeedbackPrompt
 import app.openthermalprint.core.data.FeedbackRepository
 import app.openthermalprint.core.data.PrintJobRepository
 import app.openthermalprint.core.data.PrinterRepository
+import app.openthermalprint.core.data.feedbackPrinterModel
 import app.openthermalprint.core.i18n.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -25,6 +29,19 @@ class FeedbackViewModel @Inject constructor(
 ) : ViewModel() {
 
     val prompt: StateFlow<FeedbackPrompt?> = repository.pending
+
+    val printerModels: StateFlow<List<String>> = printers.printers
+        .map { saved ->
+            saved.map(::feedbackPrinterModel).filter { it.isNotBlank() }.distinct()
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = printers.printers.value
+                .map(::feedbackPrinterModel)
+                .filter { it.isNotBlank() }
+                .distinct(),
+        )
 
     private val _sending = MutableStateFlow(false)
     val sending: StateFlow<Boolean> = _sending.asStateFlow()
@@ -60,6 +77,10 @@ class FeedbackViewModel @Inject constructor(
             return
         }
         repository.requestManual(printer)
+    }
+
+    fun selectModel(model: String) {
+        repository.selectPromptModel(model)
     }
 
     fun dismiss() {

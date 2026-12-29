@@ -22,6 +22,15 @@ data class FeedbackPrompt(
     val printerModel: String,
 )
 
+/** Display name used for anonymous feedback; contains no printer name or address. */
+fun feedbackPrinterModel(printer: PrinterConfig): String = cleanFeedbackText(
+    PrinterModels.fromDriver(printer.driverId)?.name ?: printer.driverId,
+    120,
+).ifBlank { "unknown" }
+
+private fun cleanFeedbackText(value: String, maxLength: Int): String =
+    value.filter { it >= ' ' && it != '\u007f' }.trim().take(maxLength)
+
 /**
  * Tracks the post-print feedback prompt and sends the anonymous answer.
  *
@@ -57,7 +66,7 @@ class FeedbackRepository(
             val key = modelKey(printer)
             if (key.isBlank() || wasPrompted(key)) return
             if (prefs.getBoolean(KEY_PENDING, false) || _pending.value != null) return
-            queuePromptLocked(printerModel(printer), key)
+            queuePromptLocked(feedbackPrinterModel(printer), key)
             AppLog.i("Feedback", "first print for model finished; feedback prompt queued")
         }
     }
@@ -66,9 +75,19 @@ class FeedbackRepository(
     fun requestManual(printer: PrinterConfig?) {
         synchronized(lock) {
             if (prefs.getBoolean(KEY_PENDING, false) || _pending.value != null) return
-            val model = printer?.let(::printerModel) ?: "unknown"
+            val model = printer?.let(::feedbackPrinterModel) ?: "unknown"
             val key = printer?.let(::modelKey)?.takeIf { it.isNotBlank() }
             queuePromptLocked(model, key)
+        }
+    }
+
+    /** Changes the printer model shown in the pending prompt before the user answers. */
+    fun selectPromptModel(model: String) {
+        synchronized(lock) {
+            if (_pending.value == null) return
+            val cleaned = clean(model, 120).ifBlank { return }
+            prefs.edit().putString(KEY_MODEL, cleaned).apply()
+            _pending.value = FeedbackPrompt(printerModel = cleaned)
         }
     }
 
@@ -130,11 +149,6 @@ class FeedbackRepository(
 
     private fun wasPrompted(key: String): Boolean =
         prefs.getStringSet(KEY_PROMPTED_MODELS, emptySet()).orEmpty().contains(key)
-
-    private fun printerModel(printer: PrinterConfig): String = clean(
-        PrinterModels.fromDriver(printer.driverId)?.name ?: printer.driverId,
-        120,
-    ).ifBlank { "unknown" }
 
     private fun modelKey(printer: PrinterConfig): String =
         clean(printer.driverId, 120).ifBlank { clean(printer.name, 120) }

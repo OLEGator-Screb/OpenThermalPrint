@@ -210,7 +210,7 @@ RU_EXTRA = {
     "feedback_send_button": "Отправить отзыв",
     "feedback_dismiss": "Скрыть запрос отзыва",
     "feedback_dialog_title": "Печать сработала?",
-    "feedback_dialog_body": "Отправить анонимный отзыв? Передаются только версия приложения и модель принтера (%1$s). Без аккаунта, имени, содержимого этикеток и контактов.",
+    "feedback_dialog_body": "Отправить анонимный отзыв? Передаются только версия приложения и выбранная модель принтера. Без аккаунта, имени, содержимого этикеток и контактов.",
     "feedback_yes": "Да, сработала",
     "feedback_no": "Нет, не сработала",
     "feedback_sent": "Спасибо за отзыв",
@@ -230,6 +230,7 @@ RU_EXTRA = {
     "settings_report_bug_summary": "Открывает форму Issue на GitHub. При необходимости приложите журнал диагностики и никогда не добавляйте ключи или пароли.",
     "feedback_no_printer": "Сначала добавьте принтер, чтобы отправить отзыв.",
     "settings_feedback_send": "Отправить отзыв",
+    "feedback_printer_model_label": "Модель принтера",
 }
 
 ES_EXTRA = {
@@ -564,7 +565,7 @@ ES_EXTRA = {
     "feedback_send_button": "Enviar comentarios",
     "feedback_dismiss": "Descartar solicitud de comentarios",
     "feedback_dialog_title": "¿Funcionó la impresión?",
-    "feedback_dialog_body": "¿Enviar comentarios anónimos? Solo se envían la versión de la app y el modelo de impresora (%1$s). Sin cuenta, nombre, contenido de etiquetas ni datos de contacto.",
+    "feedback_dialog_body": "¿Enviar comentarios anónimos? Solo se envían la versión de la app y el modelo de impresora seleccionado. Sin cuenta, nombre, contenido de etiquetas ni datos de contacto.",
     "feedback_yes": "Sí, funcionó",
     "feedback_no": "No, no funcionó",
     "feedback_sent": "Gracias por los comentarios",
@@ -584,6 +585,7 @@ ES_EXTRA = {
     "settings_report_bug_summary": "Abre un formulario de issue en GitHub. Adjunta registros de diagnóstico solo si es necesario y nunca incluyas claves ni contraseñas.",
     "feedback_no_printer": "Añade una impresora primero para enviar comentarios.",
     "settings_feedback_send": "Enviar comentarios",
+    "feedback_printer_model_label": "Modelo de impresora",
 }
 
 DE_EXTRA = {
@@ -919,7 +921,7 @@ DE_EXTRA = {
     "feedback_send_button": "Feedback senden",
     "feedback_dismiss": "Feedback-Hinweis schließen",
     "feedback_dialog_title": "Hat der Druck funktioniert?",
-    "feedback_dialog_body": "Anonymes Feedback senden? Es werden nur App-Version und Druckermodell (%1$s) übertragen. Kein Konto, Name, Etiketteninhalt oder Kontaktdaten.",
+    "feedback_dialog_body": "Anonymes Feedback senden? Es werden nur App-Version und das ausgewählte Druckermodell übertragen. Kein Konto, Name, Etiketteninhalt oder Kontaktdaten.",
     "feedback_yes": "Ja, hat funktioniert",
     "feedback_no": "Nein, hat nicht funktioniert",
     "feedback_sent": "Danke für das Feedback",
@@ -939,4 +941,5 @@ DE_EXTRA = {
     "settings_report_bug_summary": "Öffnet ein GitHub-Issue-Formular. Füge Diagnoseprotokolle nur bei Bedarf hinzu und niemals Schlüssel oder Passwörter.",
     "feedback_no_printer": "Füge zuerst einen Drucker hinzu, um Feedback zu senden.",
     "settings_feedback_send": "Feedback senden",
+    "feedback_printer_model_label": "Druckermodell",
 }

@@ -36,7 +36,8 @@
     <string name="feedback_send_button">Send feedback</string>
     <string name="feedback_dismiss">Dismiss feedback prompt</string>
     <string name="feedback_dialog_title">Did printing work?</string>
-    <string name="feedback_dialog_body">Send anonymous feedback? Only the app version and printer model (%1$s) are sent. No account, name, label content or contact details.</string>
+    <string name="feedback_dialog_body">Send anonymous feedback? Only the app version and the selected printer model are sent. No account, name, label content or contact details.</string>
+    <string name="feedback_printer_model_label">Printer model</string>
     <string name="feedback_yes">Yes, it worked</string>
     <string name="feedback_no">No, it didn’t</string>
     <string name="feedback_sent">Thanks for the feedback</string>

@@ -107,6 +107,7 @@ fun OpenThermalPrintRoot(
     val scope = rememberCoroutineScope()
     val feedbackPrompt by feedbackViewModel.prompt.collectAsStateWithLifecycle()
     val feedbackSending by feedbackViewModel.sending.collectAsStateWithLifecycle()
+    val feedbackModels by feedbackViewModel.printerModels.collectAsStateWithLifecycle()
     val strings = LocalStrings.current
     val resources = LocalContext.current.resources
     LaunchedEffect(feedbackViewModel) {
@@ -327,8 +328,10 @@ fun OpenThermalPrintRoot(
             feedbackPrompt?.let { prompt ->
                 FeedbackPromptCard(
                     prompt = prompt,
+                    printerModels = feedbackModels,
                     sending = feedbackSending,
                     onAnswer = feedbackViewModel::submit,
+                    onModelChange = feedbackViewModel::selectModel,
                     onDismiss = feedbackViewModel::dismiss,
                 )
             }
