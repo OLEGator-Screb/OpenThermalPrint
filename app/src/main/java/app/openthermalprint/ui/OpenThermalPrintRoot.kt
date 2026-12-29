@@ -1,10 +1,14 @@
 package app.openthermalprint.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -22,11 +26,16 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -43,6 +52,8 @@ import app.openthermalprint.core.designsystem.ThemeMode
 import app.openthermalprint.core.haptics.HapticEvent
 import app.openthermalprint.core.haptics.HapticIntensity
 import app.openthermalprint.core.haptics.LocalHaptics
+import app.openthermalprint.core.i18n.LocalStrings
+import app.openthermalprint.core.i18n.resolveWith
 import app.openthermalprint.core.i18n.tr
 import app.openthermalprint.core.model.BatteryDisplay
 import app.openthermalprint.data.UiSettings
@@ -83,13 +94,26 @@ fun OpenThermalPrintRoot(
     onBatteryDisplayChange: (BatteryDisplay) -> Unit,
     autoUpdateCheck: Boolean,
     onAutoUpdateCheckChange: (Boolean) -> Unit,
+    feedbackPromptEnabled: Boolean,
+    onFeedbackPromptChange: (Boolean) -> Unit,
     onOpenWizard: () -> Unit,
+    feedbackViewModel: FeedbackViewModel = hiltViewModel(),
 ) {
     val navController = rememberNavController()
     val haptics = LocalHaptics.current
     val motion = LocalMotion.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val feedbackPrompt by feedbackViewModel.prompt.collectAsStateWithLifecycle()
+    val feedbackSending by feedbackViewModel.sending.collectAsStateWithLifecycle()
+    val strings = LocalStrings.current
+    val resources = LocalContext.current.resources
+    LaunchedEffect(feedbackViewModel) {
+        feedbackViewModel.messages.collect { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message.resolveWith(resources, strings))
+        }
+    }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -109,7 +133,8 @@ fun OpenThermalPrintRoot(
         }
     }
 
-    Scaffold(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -269,12 +294,36 @@ fun OpenThermalPrintRoot(
                     appVersion = BuildConfig.VERSION_NAME,
                     autoUpdateCheck = autoUpdateCheck,
                     onAutoUpdateCheckChange = onAutoUpdateCheckChange,
+                    feedbackPromptEnabled = feedbackPromptEnabled,
+                    onFeedbackPromptChange = onFeedbackPromptChange,
                 )
             }
             composable<LanguagesRoute> {
                 LanguagesScreen(
                     language = state.language,
                     onLanguageChange = onLanguageChange,
+                )
+            }
+        }
+        }
+        AnimatedVisibility(
+            visible = feedbackPrompt != null && feedbackPromptEnabled,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = if (isChildScreen) 16.dp else 88.dp,
+                ),
+        ) {
+            feedbackPrompt?.let { prompt ->
+                FeedbackPromptCard(
+                    prompt = prompt,
+                    sending = feedbackSending,
+                    onAnswer = feedbackViewModel::submit,
+                    onDismiss = feedbackViewModel::dismiss,
                 )
             }
         }

@@ -1,0 +1,78 @@
+name: Bug report
+description: Report a problem or unexpected behavior in OpenThermalPrint
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve OpenThermalPrint. Please provide as much
+        detail as you can so the issue can be reproduced.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem you observed.
+    validations:
+      required: true
+  - type: textarea
+    id: steps-to-reproduce
+    attributes:
+      label: Steps to reproduce
+      description: List the steps that trigger the problem.
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: The version shown in the app or on the release page.
+      placeholder: "e.g. 1.2.0 (build 13)"
+    validations:
+      required: true
+  - type: input
+    id: printer-model
+    attributes:
+      label: Printer model
+      description: The exact model of the thermal printer you are using.
+      placeholder: "e.g. Xprinter XP-58"
+    validations:
+      required: true
+  - type: input
+    id: android-version
+    attributes:
+      label: Android version
+      description: The Android version and device model, if relevant.
+      placeholder: "e.g. Android 14"
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostic-logs
+    attributes:
+      label: Diagnostic logs (optional)
+      description: |
+        Paste relevant logs from the app if available. Do not attach keystores,
+        signing files, private keys, passwords, tokens, or personal data.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy-confirmation
+    attributes:
+      label: Privacy confirmation
+      description: Required before submitting this issue.
+      options:
+        - label: I confirm this report contains no private keys, keystores, passwords, tokens, or personal data.
+          required: true

@@ -19,6 +19,7 @@ data class UiSettings(
     val batteryDisplay: BatteryDisplay = BatteryDisplay.TEXT,
     val wizardCompleted: Boolean = false,
     val autoUpdateCheck: Boolean = true,
+    val feedbackPrompt: Boolean = true,
 )
 
 fun RawSettings.toUiSettings(): UiSettings = UiSettings(
@@ -32,4 +33,5 @@ fun RawSettings.toUiSettings(): UiSettings = UiSettings(
         ?: BatteryDisplay.TEXT,
     wizardCompleted = wizardCompleted,
     autoUpdateCheck = autoUpdateCheck,
+    feedbackPrompt = feedbackPrompt,
 )

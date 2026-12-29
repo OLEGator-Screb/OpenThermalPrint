@@ -13,6 +13,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import app.openthermalprint.MainActivity
 import app.openthermalprint.R
+import app.openthermalprint.core.data.FeedbackRepository
 import app.openthermalprint.core.data.PrintJobRepository
 import app.openthermalprint.core.logging.AppLog
 import app.openthermalprint.core.model.PrintJob
@@ -39,6 +40,7 @@ class PrintService : Service() {
 
     @Inject lateinit var jobs: PrintJobRepository
     @Inject lateinit var engine: PrintEngine
+    @Inject lateinit var feedback: FeedbackRepository
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutex = Mutex()
@@ -200,10 +202,12 @@ class PrintService : Service() {
                         error,
                     )
                     jobs.markFailed(job.id, error.message ?: error::class.simpleName.orEmpty())
+                    feedback.onPrintFinished(job.printer)
                     notifyResult(job, done = false)
                 }
                 else -> {
                     jobs.markDone(job.id)
+                    feedback.onPrintFinished(job.printer)
                     AppLog.i("PrintService", "job done id=${job.id} printer=\"${job.printer.name}\"")
                     notifyResult(job, done = true)
                 }
@@ -218,6 +222,7 @@ class PrintService : Service() {
             } else {
                 AppLog.e("PrintService", "job failed id=${job.id} printer=\"${job.printer.name}\"", e)
                 jobs.markFailed(job.id, e.message ?: e::class.simpleName.orEmpty())
+                feedback.onPrintFinished(job.printer)
                 notifyResult(job, done = false)
             }
         }

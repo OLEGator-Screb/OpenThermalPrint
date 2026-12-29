@@ -4,6 +4,7 @@ import android.content.Context
 import app.openthermalprint.core.data.CatalogApkInstaller
 import app.openthermalprint.core.data.CatalogRepository
 import app.openthermalprint.core.data.EditorInsertBridge
+import app.openthermalprint.core.data.FeedbackRepository
 import app.openthermalprint.core.data.FontRepository
 import app.openthermalprint.core.data.OpenThermalPrintSettings
 import app.openthermalprint.core.data.InkPluginRepository
@@ -47,6 +48,13 @@ object AppModule {
     @Singleton
     fun provideUpdateChecker(@ApplicationContext context: Context): UpdateChecker =
         UpdateChecker(context)
+
+    @Provides
+    @Singleton
+    fun provideFeedbackRepository(
+        @ApplicationContext context: Context,
+        settings: OpenThermalPrintSettings,
+    ): FeedbackRepository = FeedbackRepository(context, settings)
 
     @Provides
     @Singleton

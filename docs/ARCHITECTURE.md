@@ -52,10 +52,12 @@ reverse-engineering. They still need testing on real hardware.
   catalog on the Labels tab.
 - Material 3 UI, haptic feedback, print history, settings, onboarding, share target.
 - Replaceable JSON translation packs.
+- Optional anonymous post-print feedback (app version, settings, printer model) backed by
+  a small stdlib Python endpoint in `server/`.
 
 **Not planned**
 
-- Cloud accounts or a server-side component.
+- Cloud accounts; the only server-side component is the anonymous feedback endpoint.
 - Cloud printing.
 - USB transport.
 
@@ -72,8 +74,9 @@ reverse-engineering. They still need testing on real hardware.
 4. **Secure by default:** templates and ZIP packs are data-only; APK plugins never get
    direct Bluetooth or network access and only return bytes to the host.
 5. **Haptics are a first-class service**, not scattered `performHapticFeedback` calls.
-6. **Offline-first, minimal permissions.** `INTERNET` is used only for Google Fonts;
-   editing and printing work offline.
+6. **Offline-first, minimal permissions.** `INTERNET` is used only for Google Fonts,
+   catalog downloads, update checks, and explicit anonymous feedback; editing and printing
+   work offline.
 
 ---
 
@@ -105,6 +108,7 @@ OpenThermalPrint/
 ├── samples/
 │   ├── sample-plugin/           # Example APK plugin (not part of the main APK)
 │   └── templates/               # Example ZIP protocol pack
+├── server/                      # Anonymous feedback endpoint (stdlib Python)
 ├── tools/                       # Translation generator
 └── docs/
 ```

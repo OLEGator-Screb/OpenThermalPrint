@@ -96,6 +96,9 @@ automatically.
 - Firmware version, paper, lid, and RFID status for supported printers
 - Niimbot roll detection: width, label height, gap, media type, and remaining labels
 - **Apply roll size** button in printer settings
+- Optional one-time anonymous feedback prompt after the first print (app version, app
+  settings, and printer model only); can be disabled in Settings
+- Settings links to GitHub and the project website, plus a GitHub bug-report form
 
 ## Label editor
 
@@ -120,7 +123,7 @@ automatically.
 - `BLUETOOTH_CONNECT` — printing and reading printer status
 - `BLUETOOTH_SCAN` — finding printers
 - `ACCESS_FINE_LOCATION` — Bluetooth scanning on Android 11 and below
-- `INTERNET` — Google Fonts, catalog downloads, and update checks
+- `INTERNET` — Google Fonts, catalog downloads, update checks, and optional anonymous feedback
 - `POST_NOTIFICATIONS` — print-job notifications
 
 ## Limitations

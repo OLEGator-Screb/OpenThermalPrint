@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Translate
@@ -84,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
+import app.openthermalprint.core.data.AppLinks
 import app.openthermalprint.core.data.CatalogFormat
 import app.openthermalprint.core.data.CatalogLinks
 import app.openthermalprint.core.designsystem.AccentColor
@@ -120,6 +122,8 @@ fun SettingsScreen(
     appVersion: String,
     autoUpdateCheck: Boolean,
     onAutoUpdateCheckChange: (Boolean) -> Unit,
+    feedbackPromptEnabled: Boolean,
+    onFeedbackPromptChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     updateViewModel: UpdateViewModel = hiltViewModel(),
     catalogSourcesViewModel: CatalogSourcesViewModel = hiltViewModel(),
@@ -146,6 +150,7 @@ fun SettingsScreen(
     var catalogError by remember { mutableStateOf<String?>(null) }
 
     var showLog by remember { mutableStateOf(false) }
+    var showFeedbackDisableDialog by remember { mutableStateOf(false) }
     var logText by remember { mutableStateOf("") }
     val logsEmptyText = tr(R.string.settings_logs_empty)
     val logsSavedText = tr(R.string.settings_logs_saved)
@@ -395,6 +400,37 @@ fun SettingsScreen(
                         label = { Text(tr(intensity.labelRes())) },
                     )
                 }
+            }
+        }
+
+        SettingsSection(
+            icon = Icons.Outlined.Feedback,
+            title = tr(R.string.settings_feedback_prompt_section),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr(R.string.settings_feedback_prompt),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = tr(R.string.settings_feedback_prompt_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = feedbackPromptEnabled,
+                    onCheckedChange = { enabled ->
+                        haptics.perform(HapticEvent.Toggle)
+                        if (enabled) {
+                            onFeedbackPromptChange(true)
+                        } else {
+                            showFeedbackDisableDialog = true
+                        }
+                    },
+                )
             }
         }
 
@@ -736,6 +772,53 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Text(
+                text = tr(R.string.settings_links_title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        haptics.perform(HapticEvent.Pick)
+                        openReleaseUrl(context, AppLinks.GITHUB)
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(tr(R.string.settings_github))
+                }
+                OutlinedButton(
+                    onClick = {
+                        haptics.perform(HapticEvent.Pick)
+                        openReleaseUrl(context, AppLinks.WEBSITE)
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(tr(R.string.settings_website))
+                }
+            }
+            Button(
+                onClick = {
+                    haptics.perform(HapticEvent.Pick)
+                    openReleaseUrl(context, AppLinks.BUG_REPORT)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.BugReport,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(tr(R.string.settings_report_bug))
+            }
+            Text(
+                text = tr(R.string.settings_report_bug_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             OutlinedButton(
                 onClick = {
                     haptics.perform(HapticEvent.Pick)
@@ -746,6 +829,29 @@ fun SettingsScreen(
                 Text(tr(R.string.settings_restart_wizard))
             }
         }
+    }
+
+    if (showFeedbackDisableDialog) {
+        AlertDialog(
+            onDismissRequest = { showFeedbackDisableDialog = false },
+            title = { Text(tr(R.string.settings_feedback_disable_title)) },
+            text = { Text(tr(R.string.settings_feedback_disable_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showFeedbackDisableDialog = false
+                        onFeedbackPromptChange(false)
+                    },
+                ) {
+                    Text(tr(R.string.settings_feedback_disable_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFeedbackDisableDialog = false }) {
+                    Text(tr(R.string.settings_cancel))
+                }
+            },
+        )
     }
 
     if (showLog) {

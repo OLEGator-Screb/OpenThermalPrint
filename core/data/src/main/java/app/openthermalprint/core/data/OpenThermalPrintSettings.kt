@@ -17,6 +17,7 @@ data class RawSettings(
     val batteryDisplay: String = "TEXT",
     val wizardCompleted: Boolean = false,
     val autoUpdateCheck: Boolean = true,
+    val feedbackPrompt: Boolean = true,
 )
 
 const val LANGUAGE_SYSTEM = "system"
@@ -45,6 +46,7 @@ class OpenThermalPrintSettings(context: Context) {
         batteryDisplay = prefs.getString(KEY_BATTERY_DISPLAY, "TEXT") ?: "TEXT",
         wizardCompleted = prefs.getBoolean(KEY_WIZARD_COMPLETED, false),
         autoUpdateCheck = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK, true),
+        feedbackPrompt = prefs.getBoolean(KEY_FEEDBACK_PROMPT, true),
     )
 
     fun setTheme(value: String) = update(transform = { it.copy(theme = value) }) {
@@ -87,6 +89,11 @@ class OpenThermalPrintSettings(context: Context) {
             putBoolean(KEY_AUTO_UPDATE_CHECK, enabled)
         }
 
+    fun setFeedbackPrompt(enabled: Boolean) =
+        update(transform = { it.copy(feedbackPrompt = enabled) }) {
+            putBoolean(KEY_FEEDBACK_PROMPT, enabled)
+        }
+
     private inline fun update(transform: (RawSettings) -> RawSettings, write: android.content.SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(write).apply()
         _state.update(transform)
@@ -103,6 +110,7 @@ class OpenThermalPrintSettings(context: Context) {
         const val KEY_BATTERY_DISPLAY = "battery_display"
         const val KEY_WIZARD_COMPLETED = "wizard_completed"
         const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
+        const val KEY_FEEDBACK_PROMPT = "feedback_prompt"
 
         fun readLanguage(context: Context): String =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

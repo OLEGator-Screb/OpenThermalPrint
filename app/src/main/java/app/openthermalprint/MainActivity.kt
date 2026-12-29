@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.openthermalprint.core.data.AvailableUpdate
+import app.openthermalprint.core.data.FeedbackRepository
 import app.openthermalprint.core.data.OpenThermalPrintSettings
 import app.openthermalprint.core.data.PrinterRepository
 import app.openthermalprint.core.data.LANGUAGE_CUSTOM_PREFIX
@@ -75,6 +76,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var updateChecker: UpdateChecker
+
+    @Inject
+    lateinit var feedbackRepository: FeedbackRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -199,6 +203,11 @@ class MainActivity : ComponentActivity() {
                                     onBatteryDisplayChange = { settings.setBatteryDisplay(it.name) },
                                     autoUpdateCheck = state.autoUpdateCheck,
                                     onAutoUpdateCheckChange = settings::setAutoUpdateCheck,
+                                    feedbackPromptEnabled = state.feedbackPrompt,
+                                    onFeedbackPromptChange = { enabled ->
+                                        settings.setFeedbackPrompt(enabled)
+                                        if (!enabled) feedbackRepository.dismissPrompt()
+                                    },
                                     onOpenWizard = { wizardOverride = true },
                                 )
                             }

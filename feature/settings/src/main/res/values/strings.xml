@@ -108,4 +108,17 @@
     <string name="settings_logs_share_failed">Could not share logs: %1$s</string>
     <string name="settings_logs_dialog_title">Recent log</string>
     <string name="settings_logs_empty">No log entries yet.</string>
+
+    <string name="settings_feedback_prompt_section">Feedback</string>
+    <string name="settings_feedback_prompt">Ask after the first print</string>
+    <string name="settings_feedback_prompt_summary">Shows a Send feedback button after the first print. Sends only anonymized app version, app settings and printer model — no account or personal data.</string>
+    <string name="settings_feedback_disable_title">Disable feedback prompt?</string>
+    <string name="settings_feedback_disable_body">The post-print feedback sends only anonymized data: app version, app settings and printer model. No account, name, label content or contact details are included. Disable the prompt?</string>
+    <string name="settings_feedback_disable_confirm">Disable</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_links_title">Links</string>
+    <string name="settings_github">GitHub</string>
+    <string name="settings_website">Website</string>
+    <string name="settings_report_bug">Report a bug</string>
+    <string name="settings_report_bug_summary">Opens a GitHub issue form. Attach diagnostic logs only if needed and never include keys or passwords.</string>
 </resources>
