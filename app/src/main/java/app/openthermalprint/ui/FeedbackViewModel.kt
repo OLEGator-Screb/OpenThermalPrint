@@ -49,8 +49,12 @@ class FeedbackViewModel @Inject constructor(
     }
 
     fun openManualPrompt() {
-        val printer = jobs.jobs.value.firstOrNull()?.printer
-            ?: printers.printers.value.lastOrNull()
+        val saved = printers.printers.value
+        val savedById = saved.associateBy { it.id }
+        // Prefer the printer of the most recent print, but only if that printer still exists.
+        // Fall back to the newest saved printer; never use a deleted printer from history.
+        val printer = jobs.jobs.value.firstNotNullOfOrNull { job -> savedById[job.printer.id] }
+            ?: saved.lastOrNull()
         if (printer == null) {
             _messages.trySend(UiText.res(R.string.feedback_no_printer))
             return
