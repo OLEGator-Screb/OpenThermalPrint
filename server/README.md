@@ -77,8 +77,8 @@ app settings, account, device ID, printer name, address, or label content):
 ```json
 {
   "answer": "yes",
-  "app_version": "1.2.1",
-  "app_build": 14,
+  "app_version": "1.2.2",
+  "app_build": 15,
   "printer_model": "Phomemo M220"
 }
 ```
@@ -89,8 +89,8 @@ with client-redacted diagnostic output:
 ```json
 {
   "answer": "no",
-  "app_version": "1.2.1",
-  "app_build": 14,
+  "app_version": "1.2.2",
+  "app_build": 15,
   "printer_model": "Phomemo M220",
   "log": "2026-01-31 12:34:50 INFO connect: ok\n2026-01-31 12:34:55 ERROR write: timeout\n"
 }
@@ -126,13 +126,13 @@ fields (including `log` when present) plus a server-generated `received_at` UTC
 timestamp (`YYYY-MM-DDTHH:MM:SSZ`) to the JSONL file. For example:
 
 ```json
-{"received_at":"2026-01-31T12:34:56Z","answer":"yes","app_version":"1.2.1","app_build":14,"printer_model":"Phomemo M220"}
+{"received_at":"2026-01-31T12:34:56Z","answer":"yes","app_version":"1.2.2","app_build":15,"printer_model":"Phomemo M220"}
 ```
 
 A failed-print record with a log looks like:
 
 ```json
-{"received_at":"2026-01-31T12:36:02Z","answer":"no","app_version":"1.2.1","app_build":14,"printer_model":"Phomemo M220","log":"2026-01-31 12:34:50 INFO connect: ok\n2026-01-31 12:34:55 ERROR write: timeout\n"}
+{"received_at":"2026-01-31T12:36:02Z","answer":"no","app_version":"1.2.2","app_build":15,"printer_model":"Phomemo M220","log":"2026-01-31 12:34:50 INFO connect: ok\n2026-01-31 12:34:55 ERROR write: timeout\n"}
 ```
 
 ### `GET /api/feedback/health`

@@ -49,6 +49,7 @@ offers in Phomemo app.
 
 - **Phomemo M220**
 - **Niimbot B21S**
+- **ToPrint P2 / P5 (HPRT ESC)**
 
 ### Built-in model catalog
 
@@ -130,7 +131,7 @@ automatically.
 
 ## Limitations
 
-- Only **Phomemo M220** and **Niimbot B21S** have been tested on real hardware. Other
+- Only **Phomemo M220**, **Niimbot B21S**, and **ToPrint P2 / P5 (HPRT ESC)** have been tested on real hardware. Other
   listed models and protocols are implemented from public protocol information and
   community reverse-engineering, so they still need testing on actual devices.
 - Some older Niimbot models do not report roll dimensions over the protocol. RFID data

@@ -16,7 +16,7 @@ class FeedbackPayloadTest {
     fun payloadContainsOnlyAnswerVersionAndPrinterModel() {
         val payload = buildFeedbackPayload(
             worked = true,
-            appVersion = "1.2.1",
+            appVersion = "1.2.2",
             appBuild = 13,
             printerModel = "Phomemo M220",
         )
@@ -32,7 +32,7 @@ class FeedbackPayloadTest {
             root.keys,
         )
         assertEquals("yes", root["answer"]?.jsonPrimitive?.content)
-        assertEquals("1.2.1", root["app_version"]?.jsonPrimitive?.content)
+        assertEquals("1.2.2", root["app_version"]?.jsonPrimitive?.content)
         assertEquals("13", root["app_build"]?.jsonPrimitive?.content)
         assertEquals("Phomemo M220", root["printer_model"]?.jsonPrimitive?.content)
         assertFalse(json.contains("settings"))
@@ -46,7 +46,7 @@ class FeedbackPayloadTest {
     fun negativeAnswerIncludesRedactedLog() {
         val payload = buildFeedbackPayload(
             worked = false,
-            appVersion = "1.2.1",
+            appVersion = "1.2.2",
             appBuild = 14,
             printerModel = "Phomemo M220",
             log = "2026-12-30 I/PrintEngine: print failed\n",
@@ -74,7 +74,7 @@ class FeedbackPayloadTest {
     fun positiveAnswerNeverIncludesLog() {
         val payload = buildFeedbackPayload(
             worked = true,
-            appVersion = "1.2.1",
+            appVersion = "1.2.2",
             appBuild = 14,
             printerModel = "Phomemo M220",
             log = "should not be sent",
@@ -97,14 +97,14 @@ class FeedbackPayloadTest {
     fun negativeAnswerIsEncoded() {
         val payload = buildFeedbackPayload(
             worked = false,
-            appVersion = "1.2.1",
+            appVersion = "1.2.2",
             appBuild = 13,
             printerModel = "Niimbot B21S",
         )
         assertEquals(
             FeedbackPayload(
                 answer = "no",
-                appVersion = "1.2.1",
+                appVersion = "1.2.2",
                 appBuild = 13,
                 printerModel = "Niimbot B21S",
             ),

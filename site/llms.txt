@@ -6,11 +6,11 @@
 
 - Platform: Android 8.0+ (minSdk 26)
 - Stack: Kotlin, Jetpack Compose, Material 3
-- Version: 1.2.1
+- Version: 1.2.2
 - Price and privacy: free, open source, no ads, no tracking, no account required; optional anonymous post-print feedback sends app version and printer model, and a client-redacted diagnostic log only when the user reports a failed print
 - Connections: Bluetooth Classic (SPP), Bluetooth LE (BLE), TCP
 - Printer support: 195+ models across 12+ families — Phomemo, Niimbot, Cat / Meow, V5, Luck, Marklife, PeriPage, ToPrint, Eleph, Funny LX, InstaPrint, YK Astra, plus ESC/POS, TSPL and CPCL
-- Hardware testing: only Phomemo M220 and Niimbot B21S are tested on real hardware; other models are implemented from public protocol information and still need device testing
+- Hardware testing: Phomemo M220, Niimbot B21S and ToPrint P2 / P5 (HPRT ESC) are tested on real hardware; other models are implemented from public protocol information and still need device testing
 - Label editor: text, QR codes, barcodes (CODE 128, EAN-13, CODE 39), photos and SVG; move, resize, rotate, flip, crop, snap to edges and center; built-in fonts, TTF/OTF/TTC import and Google Fonts
 - Templates: saved labels, user templates, folders, and `*.otptemplate.json` import/export with embedded images and fonts
 - Extensions: ZIP protocol packs, APK plugins with printer drivers, custom translations

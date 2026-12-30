@@ -62,7 +62,7 @@ object Drivers {
     /** Driver entry from the expanded built-in model catalog (TiMini/CatLabel/etc.). */
     fun isBuiltinDriver(driverId: String): Boolean = driverId.startsWith(BUILTIN_PREFIX)
 
-    /** True when the model has been verified on real hardware (M220 and B21S only). */
+    /** True when the model has been verified on real hardware. */
     fun isModelTested(driverId: String): Boolean =
         driverId == PHOMEMO_M220 || driverId == NIIMBOT_B21S || BuiltinCatalog.spec(driverId)?.tested == true
 

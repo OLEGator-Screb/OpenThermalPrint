@@ -18,6 +18,9 @@ UPSTREAM = ROOT / "research/upstream/TiMini-Print/timiniprint/data"
 TSV = ROOT / "research/protocols/timiniprint-models.tsv"
 OUT = ROOT / "core/model/src/main/kotlin/app/openthermalprint/core/model/BuiltinCatalogData.kt"
 
+# Built-in models verified on real hardware.
+TESTED_BUILTINS = {"toprint_hprt_esc_zl1"}
+
 FAMILY = {
     "tiny": ("CAT_TINY", "default"),
     "tiny_prefixed": ("CAT_TINY", "prefixed"),
@@ -305,7 +308,7 @@ def build_timiniprint_entries() -> list[dict]:
                 "densityMax": density_max,
                 "defaultDensity": density_default,
                 "defaultSpeed": speed_default,
-                "tested": False,
+                "tested": key in TESTED_BUILTINS,
             }
         )
     return entries

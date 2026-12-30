@@ -481,6 +481,7 @@ Hardware testing status:
 
 - **Phomemo M220** — tested.
 - **Niimbot B21S** — tested.
+- **ToPrint P2 / P5 (HPRT ESC)** — tested.
 - All other listed printer models and protocols still need real-device testing.
 - Test reports and protocol dumps are welcome.
 

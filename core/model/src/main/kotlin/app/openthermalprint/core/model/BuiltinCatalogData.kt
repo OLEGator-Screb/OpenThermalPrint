@@ -2335,6 +2335,7 @@ val BUILTIN_DRIVER_SPECS: List<BuiltinDriverSpec> = listOf(
         densityMin = 0,
         densityMax = 2,
         defaultDensity = 1,
+        tested = true,
     ),
     BuiltinDriverSpec(
         driverId = "builtin.toprint_hprt_esc_yhk",
