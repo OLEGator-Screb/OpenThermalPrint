@@ -3,6 +3,7 @@ package app.openthermalprint.core.data
 import android.content.Context
 import android.os.Build
 import app.openthermalprint.core.logging.AppLog
+import app.openthermalprint.core.logging.FeedbackLog
 import app.openthermalprint.core.model.PrinterConfig
 import app.openthermalprint.core.model.PrinterModels
 import java.io.IOException
@@ -37,9 +38,10 @@ private fun cleanFeedbackText(value: String, maxLength: Int): String =
  * The automatic prompt is shown once per newly used printer model after its first finished
  * print, and can also be opened manually from Settings.
  *
- * Nothing is sent without an explicit Yes/No tap. The payload contains only the answer,
- * app version and printer model; there is no account, device ID, printer name, address,
- * label content, app settings or diagnostic log.
+ * Nothing is sent without an explicit Yes/No tap. The payload contains the answer, app
+ * version and printer model. A negative answer also attaches the recent diagnostic log
+ * tail with printer names, addresses, hosts and secret-like values redacted before upload.
+ * There is no account, printer name, address, label content or app settings.
  */
 class FeedbackRepository(
     context: Context,
@@ -50,6 +52,7 @@ class FeedbackRepository(
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+        explicitNulls = false
     }
     private val lock = Any()
 
@@ -98,20 +101,30 @@ class FeedbackRepository(
         }
     }
 
-    /** Sends the user's Yes/No answer and clears the prompt on success. */
+    /** Sends the user's Yes/No answer (and a redacted log on failure) and clears the prompt. */
     suspend fun submit(worked: Boolean): Result<Unit> {
         val prompt = _pending.value ?: return Result.failure(IllegalStateException("No feedback pending"))
         val (version, build) = appVersion()
-        val payload = buildFeedbackPayload(
-            worked = worked,
-            appVersion = version,
-            appBuild = build,
-            printerModel = prompt.printerModel,
-        )
         return try {
-            withContext(Dispatchers.IO) { send(payload) }
+            withContext(Dispatchers.IO) {
+                val log = if (worked) {
+                    null
+                } else {
+                    runCatching { FeedbackLog.build() }
+                        .onFailure { AppLog.w("Feedback", "could not build diagnostic log", it) }
+                        .getOrNull()
+                }
+                val payload = buildFeedbackPayload(
+                    worked = worked,
+                    appVersion = version,
+                    appBuild = build,
+                    printerModel = prompt.printerModel,
+                    log = log,
+                )
+                send(payload)
+            }
             synchronized(lock) { completePromptLocked() }
-            AppLog.i("Feedback", "feedback sent")
+            AppLog.i("Feedback", if (worked) "feedback sent" else "feedback sent with diagnostic log")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -207,6 +220,6 @@ class FeedbackRepository(
         const val KEY_MODEL = "printer_model"
         const val KEY_MODEL_KEY = "printer_model_key"
         const val KEY_PROMPTED_MODELS = "prompted_models"
-        const val TIMEOUT_MS = 10_000
+        const val TIMEOUT_MS = 20_000
     }
 }

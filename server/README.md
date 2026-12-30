@@ -67,9 +67,12 @@ Headers:
 
 - `Content-Type: application/json` (a charset parameter such as
   `application/json; charset=utf-8` is accepted)
-- Request body must be at most `8192` bytes
+- Request body must be at most `524288` bytes (512 KiB), so a maximum-size
+  optional diagnostic `log` fits inside the JSON body
 
-Request body: a JSON object with exactly these fields and no extra keys (no app settings, account, device ID, printer name, address, label content, or diagnostic logs):
+Request body: a JSON object with the required fields `answer`, `app_version`,
+`app_build`, and `printer_model`, optionally plus `log`, and no extra keys (no
+app settings, account, device ID, printer name, address, or label content):
 
 ```json
 {
@@ -80,6 +83,22 @@ Request body: a JSON object with exactly these fields and no extra keys (no app 
 }
 ```
 
+Failed-print feedback (`"answer":"no"`) may include an optional `log` field
+with client-redacted diagnostic output:
+
+```json
+{
+  "answer": "no",
+  "app_version": "1.2.1",
+  "app_build": 14,
+  "printer_model": "Phomemo M220",
+  "log": "2026-01-31 12:34:50 INFO connect: ok\n2026-01-31 12:34:55 ERROR write: timeout\n"
+}
+```
+
+`log` is only allowed when `answer` is `"no"`. Sending `log` with
+`"answer":"yes"` is rejected with `400`.
+
 Field rules:
 
 | Field | Type | Rules |
@@ -88,6 +107,7 @@ Field rules:
 | `app_version` | string | Non-empty, at most 40 characters; letters, digits, `.`, `_`, `+`, `-`, and space only |
 | `app_build` | integer | Not boolean; `0` to `2147483647` |
 | `printer_model` | string | Non-empty, at most 120 characters, no control characters |
+| `log` | string | Optional; only allowed when `answer` is `"no"`; non-empty and not whitespace-only; no control characters except `\n`, `\r`, `\t`; at most `131072` UTF-8 bytes (128 KiB); stored unchanged |
 
 Responses:
 
@@ -95,18 +115,24 @@ Responses:
 | --- | --- | --- |
 | `201` | `{"ok":true}` | Stored |
 | `400` | `{"ok":false,"error":"..."}` | Invalid headers, JSON, fields, or types |
-| `413` | `{"ok":false,"error":"payload too large"}` | Body exceeds 8192 bytes |
+| `413` | `{"ok":false,"error":"payload too large"}` | Body exceeds 524288 bytes (512 KiB) |
 | `429` | `{"ok":false,"error":"rate limited"}` | More than 20 requests in 10 minutes from one client; includes `Retry-After` |
 
 All responses are JSON with `Content-Type: application/json; charset=utf-8`,
 `Cache-Control: no-store`, and `X-Content-Type-Options: nosniff`.
 
 On success the server appends one UTF-8 JSON line containing the validated
-fields plus a server-generated `received_at` UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`)
-to the JSONL file. For example:
+fields (including `log` when present) plus a server-generated `received_at` UTC
+timestamp (`YYYY-MM-DDTHH:MM:SSZ`) to the JSONL file. For example:
 
 ```json
 {"received_at":"2026-01-31T12:34:56Z","answer":"yes","app_version":"1.2.1","app_build":14,"printer_model":"Phomemo M220"}
+```
+
+A failed-print record with a log looks like:
+
+```json
+{"received_at":"2026-01-31T12:36:02Z","answer":"no","app_version":"1.2.1","app_build":14,"printer_model":"Phomemo M220","log":"2026-01-31 12:34:50 INFO connect: ok\n2026-01-31 12:34:55 ERROR write: timeout\n"}
 ```
 
 ### `GET /api/feedback/health`
@@ -128,11 +154,24 @@ Authorization: Bearer <OTP_FEEDBACK_TOKEN>
 - If authorized: `200` with the stored JSONL content as
   `text/plain; charset=utf-8` and `Cache-Control: no-store`.
 
+Extract failed-print logs from the export with `jq`:
+
+```sh
+curl -fsS -H "Authorization: Bearer $OTP_FEEDBACK_TOKEN" \
+  https://sqroot.tech/api/feedback/export \
+  | jq -r 'select(.answer == "no" and has("log")) | .log' > diagnostic-logs.txt
+```
+
 ## Privacy guarantees
 
-- The JSONL file stores only the validated feedback fields and the
-  server-generated `received_at` timestamp. It never stores IP addresses,
-  `User-Agent`, request headers, cookies, or device identifiers.
+- The JSONL file stores only the validated feedback fields (including the
+  optional `log` when present) and the server-generated `received_at`
+  timestamp. It never stores IP addresses, `User-Agent`, request headers,
+  cookies, or device identifiers.
+- Diagnostic logs are redacted on the client before upload and are stored
+  unchanged by the server; the server does not inspect or augment their
+  contents. Treat stored logs as potentially sensitive and apply the same
+  retention/access controls as other feedback.
 - The server does not write per-request access logs. Malformed requests and
   handler errors are also not logged with client addresses.
 - Rate limiting is in memory only. Each client IP is hashed with a random
@@ -158,7 +197,7 @@ Place inside the `server { listen 443 ssl; server_name sqroot.tech; ... }` block
 ```nginx
 location = /api/feedback {
     access_log off;
-    client_max_body_size 8k;
+    client_max_body_size 512k;
     proxy_pass http://127.0.0.1:8100;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
@@ -169,7 +208,7 @@ location = /api/feedback {
 
 location /api/feedback/ {
     access_log off;
-    client_max_body_size 8k;
+    client_max_body_size 512k;
     proxy_pass http://127.0.0.1:8100;
     proxy_http_version 1.1;
     proxy_set_header Host $host;

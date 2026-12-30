@@ -53,8 +53,8 @@ reverse-engineering. They still need testing on real hardware.
 - Material 3 UI, haptic feedback, print history, settings, onboarding, share target.
 - Replaceable JSON translation packs.
 - Optional anonymous post-print feedback once after the first print on each new printer model,
-  or via Settings (app version, printer model only) backed by
-  a small stdlib Python endpoint in `server/`.
+  or via Settings (app version and printer model; a failed-print answer also attaches a
+  client-redacted diagnostic log) backed by a small stdlib Python endpoint in `server/`.
 
 **Not planned**
 
@@ -324,6 +324,12 @@ printer configuration, raster/encoded sizes, transport discovery and failures. T
 **Settings → Diagnostic logs** section shows the recent tail, saves the report through
 SAF, or shares it via `FileProvider`; `LogExporter` adds app, device and Android metadata.
 No credentials or label text are written.
+
+When the user reports a failed print through feedback, `FeedbackLog` (`core:logging`)
+builds a separate upload tail of at most 96 KiB. It redacts printer names, Bluetooth
+addresses, hosts/IP addresses, URLs and secret-like values before sending; positive
+answers never include the log. The server accepts `log` only with `answer == "no"` and
+stores it in the feedback JSONL export.
 
 ### 6.4 Plugin lifecycle
 

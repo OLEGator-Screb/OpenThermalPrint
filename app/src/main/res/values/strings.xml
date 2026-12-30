@@ -32,11 +32,11 @@
     <string name="share_queued">Print queued for %1$s</string>
 
     <string name="feedback_prompt_question">Did printing work?</string>
-    <string name="feedback_prompt_privacy">Anonymous feedback: app version and printer model. No account or personal data.</string>
+    <string name="feedback_prompt_privacy">Anonymous feedback: app version and printer model. On failure, a redacted diagnostic log is attached.</string>
     <string name="feedback_send_button">Send feedback</string>
     <string name="feedback_dismiss">Dismiss feedback prompt</string>
     <string name="feedback_dialog_title">Did printing work?</string>
-    <string name="feedback_dialog_body">Send anonymous feedback? Only the app version and the selected printer model are sent. No account, name, label content or contact details.</string>
+    <string name="feedback_dialog_body">Send anonymous feedback? The app version and selected printer model are sent. If you choose “No, it didn’t”, the recent diagnostic log is attached too; printer names, addresses and IP addresses are redacted. No account, contact details or label content.</string>
     <string name="feedback_printer_model_label">Printer model</string>
     <string name="feedback_yes">Yes, it worked</string>
     <string name="feedback_no">No, it didn’t</string>

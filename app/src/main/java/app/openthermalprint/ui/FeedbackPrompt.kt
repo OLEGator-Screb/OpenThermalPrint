@@ -45,8 +45,8 @@ import app.openthermalprint.core.i18n.tr
 
 /**
  * Floating prompt shown once after the first finished print on a new printer model, or opened
- * from Settings. Tapping "Send feedback" asks whether printing worked and sends only the
- * anonymized payload after the user picks Yes or No.
+ * from Settings. Tapping "Send feedback" asks whether printing worked and sends the anonymized
+ * payload after the user picks Yes or No; a No answer also attaches a redacted diagnostic log.
  */
 @Composable
 fun FeedbackPromptCard(

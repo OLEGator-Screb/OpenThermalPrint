@@ -111,9 +111,9 @@
 
     <string name="settings_feedback_prompt_section">Feedback</string>
     <string name="settings_feedback_prompt">Ask after the first print on a new model</string>
-    <string name="settings_feedback_prompt_summary">Shows a Send feedback button once after the first print on each new printer model. Sends only the anonymized app version and printer model — no account or personal data.</string>
+    <string name="settings_feedback_prompt_summary">Shows a Send feedback button once after the first print on each new printer model. Sends the anonymized app version and printer model; when you report a failure, a redacted diagnostic log is attached.</string>
     <string name="settings_feedback_disable_title">Disable feedback prompt?</string>
-    <string name="settings_feedback_disable_body">Automatic feedback prompts send only anonymized data: app version and printer model. No account, name, label content or contact details are included. Disable the post-print prompt?</string>
+    <string name="settings_feedback_disable_body">Automatic feedback prompts send anonymized data: app version and printer model, plus a redacted diagnostic log if you report a failure. No account, contact details or label content are included. Disable the post-print prompt?</string>
     <string name="settings_feedback_send">Send feedback</string>
     <string name="settings_feedback_disable_confirm">Disable</string>
     <string name="settings_cancel">Cancel</string>

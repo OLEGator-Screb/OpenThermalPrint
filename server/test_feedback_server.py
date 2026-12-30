@@ -27,6 +27,14 @@ def make_valid_payload() -> dict:
     }
 
 
+def make_failure_payload(log: object | None = None, *, include_log: bool = False) -> dict:
+    payload = make_valid_payload()
+    payload["answer"] = "no"
+    if include_log:
+        payload["log"] = log
+    return payload
+
+
 class FeedbackServerTests(unittest.TestCase):
     rate_limit = 15
 
@@ -146,6 +154,170 @@ class FeedbackServerTests(unittest.TestCase):
         )
         for marker in forbidden:
             self.assertNotIn(marker, text)
+
+    def test_failure_feedback_with_log_is_stored_and_exported(self) -> None:
+        log_value = "connect: ok\r\nwrite: timeout\t(retry)\n"
+        payload = make_failure_payload(log_value, include_log=True)
+        status, headers, body = self.request(
+            "POST",
+            "/api/feedback",
+            payload=payload,
+            headers={
+                "User-Agent": "secret-test-agent/1.0",
+                "X-Real-IP": "203.0.113.7",
+                "X-Forwarded-For": "198.51.100.9",
+                "Cookie": "session=secret-cookie",
+            },
+        )
+
+        self.assertEqual(status, 201)
+        self.assertEqual(json.loads(body), {"ok": True})
+
+        with open(self.log_path, "rb") as handle:
+            raw_file = handle.read()
+        text = raw_file.decode("utf-8")
+        lines = text.splitlines()
+        self.assertEqual(len(lines), 1)
+        record = json.loads(lines[0])
+        self.assertEqual(set(record), set(payload) | {"received_at"})
+        self.assertEqual(record["answer"], "no")
+        self.assertEqual(record["log"], log_value)
+        self.assertRegex(
+            record["received_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$"
+        )
+
+        status, _, export_body = self.request(
+            "GET",
+            "/api/feedback/export",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        self.assertEqual(status, 200)
+        exported_record = json.loads(export_body.decode("utf-8").splitlines()[0])
+        self.assertEqual(exported_record["log"], log_value)
+
+        forbidden = (
+            "127.0.0.1",
+            "203.0.113.7",
+            "198.51.100.9",
+            "secret-test-agent",
+            "Python-urllib",
+            "secret-cookie",
+            "User-Agent",
+            "X-Real-IP",
+            "X-Forwarded-For",
+            "Cookie",
+        )
+        for marker in forbidden:
+            self.assertNotIn(marker, text)
+            self.assertNotIn(marker, export_body.decode("utf-8"))
+
+    def test_failure_feedback_without_log_is_accepted(self) -> None:
+        payload = make_failure_payload()
+        status, _, body = self.request("POST", "/api/feedback", payload=payload)
+        self.assertEqual(status, 201)
+        self.assertEqual(json.loads(body), {"ok": True})
+        with open(self.log_path, "r", encoding="utf-8") as handle:
+            record = json.loads(handle.read().splitlines()[0])
+        self.assertNotIn("log", record)
+        self.assertEqual(record["answer"], "no")
+
+    def test_log_rejected_for_answer_yes_and_writes_nothing(self) -> None:
+        status, _, _ = self.request("POST", "/api/feedback", payload=make_valid_payload())
+        self.assertEqual(status, 201)
+        with open(self.log_path, "r", encoding="utf-8") as handle:
+            before = handle.read()
+
+        payload = make_valid_payload()
+        payload["log"] = "should not be accepted"
+        status, _, body = self.request("POST", "/api/feedback", payload=payload)
+        self.assertEqual(status, 400)
+        parsed = json.loads(body)
+        self.assertIs(parsed.get("ok"), False)
+        self.assertTrue(parsed.get("error"))
+
+        payload = make_valid_payload()
+        payload["log"] = None
+        status, _, body = self.request("POST", "/api/feedback", payload=payload)
+        self.assertEqual(status, 400)
+        self.assertIs(json.loads(body).get("ok"), False)
+
+        with open(self.log_path, "r", encoding="utf-8") as handle:
+            after = handle.read()
+        self.assertEqual(after, before)
+        self.assertEqual(len(after.splitlines()), 1)
+
+    def test_invalid_logs_rejected_and_nothing_written(self) -> None:
+        invalid_logs: list[tuple[str, object]] = [
+            ("null log", None),
+            ("integer log", 123),
+            ("list log", ["line"]),
+            ("object log", {"line": "text"}),
+            ("empty log", ""),
+            ("whitespace-only log", " \n\t\r "),
+            ("NUL in log", "bad\u0000nul"),
+            ("C0 control in log", "bad\u0001ctrl"),
+            ("DEL in log", "bad\u007fdel"),
+            ("log over ASCII byte limit", "x" * (otp_feedback.MAX_LOG_BYTES + 1)),
+            (
+                "log over UTF-8 byte limit",
+                "\u00e9" * (otp_feedback.MAX_LOG_BYTES // 2 + 1),
+            ),
+        ]
+
+        for name, invalid_log in invalid_logs:
+            with self.subTest(name=name):
+                payload = make_failure_payload(invalid_log, include_log=True)
+                status, _, body = self.request(
+                    "POST", "/api/feedback", payload=payload
+                )
+                self.assertEqual(status, 400)
+                parsed = json.loads(body)
+                self.assertIs(parsed.get("ok"), False)
+                self.assertIsInstance(parsed.get("error"), str)
+                self.assertTrue(parsed["error"])
+
+        self.assertFalse(
+            os.path.exists(self.log_path),
+            "rejected requests must not create or write the log file",
+        )
+
+    def test_max_size_log_is_accepted_at_boundary(self) -> None:
+        self.assertEqual(otp_feedback.MAX_LOG_BYTES, 128 * 1024)
+        self.assertEqual(otp_feedback.MAX_BODY_BYTES, 512 * 1024)
+        log_value = "a" * otp_feedback.MAX_LOG_BYTES
+        self.assertEqual(len(log_value.encode("utf-8")), otp_feedback.MAX_LOG_BYTES)
+        payload = make_failure_payload(log_value, include_log=True)
+
+        status, _, body = self.request("POST", "/api/feedback", payload=payload)
+        self.assertEqual(status, 201)
+        self.assertEqual(json.loads(body), {"ok": True})
+
+        with open(self.log_path, "r", encoding="utf-8") as handle:
+            record = json.loads(handle.read().splitlines()[0])
+        self.assertEqual(record["log"], log_value)
+
+        cleaned = otp_feedback.validate_payload(payload)
+        self.assertEqual(cleaned["log"], log_value)
+
+    def test_oversized_body_returns_413_and_writes_nothing(self) -> None:
+        big_body = (
+            b'{"answer":"no","padding":"'
+            + b"x" * (otp_feedback.MAX_BODY_BYTES + 1)
+            + b'"}'
+        )
+        self.assertGreater(len(big_body), otp_feedback.MAX_BODY_BYTES)
+
+        status, headers, body = self.request(
+            "POST",
+            "/api/feedback",
+            raw_body=big_body,
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 413)
+        self.assertEqual(
+            json.loads(body), {"ok": False, "error": "payload too large"}
+        )
+        self.assertFalse(os.path.exists(self.log_path))
 
     def test_trailing_slash_and_health(self) -> None:
         status, headers, body = self.request(

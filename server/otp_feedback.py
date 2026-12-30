@@ -4,9 +4,16 @@
 Python 3 standard library only. Intended to run on 127.0.0.1 behind an nginx
 reverse proxy at https://sqroot.tech/api/feedback.
 
+The optional diagnostic ``log`` field is accepted only when ``answer`` is
+``"no"`` (failed-print feedback). Logs are expected to be redacted on the client
+and are validated (non-empty, no disallowed control characters, UTF-8 byte
+length <= ``MAX_LOG_BYTES``) and stored unchanged. Request bodies are capped at
+``MAX_BODY_BYTES`` (512 KiB) so a maximum-size log fits inside the JSON body.
+
 Privacy properties:
-- Only the validated feedback fields and a server-generated UTC timestamp are
-  written to the JSONL log.
+- Only the validated feedback fields (including the optional client-redacted
+  diagnostic log) and a server-generated UTC timestamp are written to the
+  JSONL log.
 - No IP address, User-Agent, headers, cookies, or device identifiers are
   persisted or logged.
 - Rate limiting keeps only a salted SHA-256 hash of the client IP in memory;
@@ -33,7 +40,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-MAX_BODY_BYTES = 8192
+MAX_BODY_BYTES = 512 * 1024
+MAX_LOG_BYTES = 128 * 1024
 MAX_APP_BUILD = 2_147_483_647
 
 DEFAULT_HOST = "127.0.0.1"
@@ -49,9 +57,11 @@ TOP_LEVEL_KEYS = frozenset(
         "printer_model",
     }
 )
+ALLOWED_KEYS = TOP_LEVEL_KEYS | frozenset({"log"})
 
 ALLOWED_ANSWERS = frozenset({"yes", "no"})
 APP_VERSION_RE = re.compile(r"[A-Za-z0-9._+ -]{1,40}")
+LOG_ALLOWED_CONTROL_CHARS = frozenset("\n\r\t")
 
 
 class ValidationError(ValueError):
@@ -64,6 +74,30 @@ class DuplicateKeyError(ValueError):
 
 def _has_control_characters(value: str) -> bool:
     return any(unicodedata.category(ch) == "Cc" for ch in value)
+
+
+def _has_disallowed_log_control_characters(value: str) -> bool:
+    return any(
+        unicodedata.category(ch) == "Cc"
+        and ch not in LOG_ALLOWED_CONTROL_CHARS
+        for ch in value
+    )
+
+
+def _validate_log(value: object) -> str:
+    if not isinstance(value, str):
+        raise ValidationError("log must be a string")
+    if not value.strip():
+        raise ValidationError("log must not be empty or whitespace-only")
+    if _has_disallowed_log_control_characters(value):
+        raise ValidationError("log must not contain control characters")
+    try:
+        encoded = value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValidationError("log must be valid Unicode") from None
+    if len(encoded) > MAX_LOG_BYTES:
+        raise ValidationError("log is too large")
+    return value
 
 
 def _require_string(
@@ -95,7 +129,7 @@ def validate_payload(payload: object) -> dict[str, object]:
     missing = TOP_LEVEL_KEYS - keys
     if missing:
         raise ValidationError("missing field(s): " + ", ".join(sorted(missing)))
-    unknown = keys - TOP_LEVEL_KEYS
+    unknown = keys - ALLOWED_KEYS
     if unknown:
         raise ValidationError(
             "unknown field(s): " + ", ".join(sorted(str(key) for key in unknown))
@@ -122,12 +156,19 @@ def validate_payload(payload: object) -> dict[str, object]:
         payload["printer_model"], "printer_model", 120, forbid_controls=True
     )
 
-    return {
+    clean: dict[str, object] = {
         "answer": answer,
         "app_version": app_version,
         "app_build": app_build,
         "printer_model": printer_model,
     }
+
+    if "log" in payload:
+        if answer != "no":
+            raise ValidationError("log is only allowed when answer is 'no'")
+        clean["log"] = _validate_log(payload["log"])
+
+    return clean
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:

@@ -7,7 +7,7 @@
 - Platform: Android 8.0+ (minSdk 26)
 - Stack: Kotlin, Jetpack Compose, Material 3
 - Version: 1.2.1
-- Price and privacy: free, open source, no ads, no tracking, no account required; optional anonymous post-print feedback sends only app version and printer model
+- Price and privacy: free, open source, no ads, no tracking, no account required; optional anonymous post-print feedback sends app version and printer model, and a client-redacted diagnostic log only when the user reports a failed print
 - Connections: Bluetooth Classic (SPP), Bluetooth LE (BLE), TCP
 - Printer support: 195+ models across 12+ families — Phomemo, Niimbot, Cat / Meow, V5, Luck, Marklife, PeriPage, ToPrint, Eleph, Funny LX, InstaPrint, YK Astra, plus ESC/POS, TSPL and CPCL
 - Hardware testing: only Phomemo M220 and Niimbot B21S are tested on real hardware; other models are implemented from public protocol information and still need device testing
@@ -15,7 +15,7 @@
 - Templates: saved labels, user templates, folders, and `*.otptemplate.json` import/export with embedded images and fonts
 - Extensions: ZIP protocol packs, APK plugins with printer drivers, custom translations
 - Printing: queue with progress and cancel, history with reprint, test print, printer config export/import, paper and lid status, battery charge, Niimbot RFID roll detection
-- Feedback and support: optional one-time anonymous feedback prompt after the first print on each new printer model, or via the Send feedback button in Settings; GitHub/website links and a bug-report form in Settings
+- Feedback and support: optional one-time anonymous feedback prompt after the first print on each new printer model, or via the Send feedback button in Settings; a failure answer attaches a recent diagnostic log with printer names, addresses, hosts and secrets redacted; GitHub/website links and a bug-report form in Settings
 - Interface languages: English, Russian, German, Spanish
 
 ## Links
