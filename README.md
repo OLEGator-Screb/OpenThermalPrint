@@ -18,7 +18,7 @@ printers. It uses Material 3, supports Bluetooth Classic (SPP), Bluetooth LE, an
 includes a WYSIWYG label editor, and can be extended with printer protocol packs, APK
 plugins, and custom translations.
 
-- Website: [sqroot.tech/projects/OpenThermalPrint](https://sqroot.tech/projects/OpenThermalPrint/) ([English](https://sqroot.tech/projects/OpenThermalPrint/en/))
+- Website: [sqroot.tech/projects/OpenThermalPrint](https://sqroot.tech/projects/OpenThermalPrint/) ([English](https://sqroot.tech/projects/OpenThermalPrint/en/)) — [latest release and APK download](https://sqroot.tech/projects/OpenThermalPrint/#release)
 - Application ID: `app.openthermalprint` (debug: `app.openthermalprint.debug`)
 - [Developer guide](DEVELOPERS.md) — plugins, protocol packs, build and tests
 - [Plugin and protocol-pack reference](docs/PLUGINS.md)
